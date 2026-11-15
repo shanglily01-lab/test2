@@ -1695,7 +1695,25 @@ class FuturesTradingEngine:
             else:
                 roi = Decimal('0')
 
-            # 5. 创建平仓订单
+            # 5. 创建平仓订单。成交记录页读的是订单 notes，这里直接写中文。
+            reason_map = {
+                'stop_loss': '止损',
+                'hard_stop_loss': 'hard_stop_loss',  # 硬止损保持原样
+                'trailing_stop': '移动止损',
+                'trail-tp': '移动止盈',
+                'take_profit': '止盈',
+                'manual': '手动平仓',
+                'strategy': '策略平仓',
+                'liquidation': '强制平仓',
+                'MAX_HOLD_TIME': '超时平仓(计划持仓到期)',
+                'SCORE_DROPPED': '评分下降平仓',
+                'REVERSE_SIGNAL': '反向信号平仓'
+            }
+            notes_reason = reason_map.get(reason)
+            if not notes_reason:
+                from app.services.close_reason_text import explain_close_reason
+                notes_reason = explain_close_reason(reason) or reason
+
             order_id = f"FUT-{uuid.uuid4().hex[:16].upper()}"
             side = f"CLOSE_{position_side}"
 
@@ -1729,7 +1747,7 @@ class FuturesTradingEngine:
                 float(fee), float(fee_rate),
                 float(current_price), utc_now_naive(),
                 float(realized_pnl), float(pnl_pct),
-                'strategy', reason
+                'strategy', notes_reason
             ))
 
             # 6. 创建交易记录
@@ -1759,26 +1777,7 @@ class FuturesTradingEngine:
                 float(entry_price), float(current_price), utc_now_naive()
             ))
 
-            # 7. 更新持仓状态
-            # 将原因转换为中文显示
-            reason_map = {
-                'stop_loss': '止损',
-                'hard_stop_loss': 'hard_stop_loss',  # 硬止损保持原样
-                'trailing_stop': '移动止损',
-                'trail-tp': '移动止盈',
-                'take_profit': '止盈',
-                'manual': '手动平仓',
-                'strategy': '策略平仓',
-                'liquidation': '强制平仓',
-                'MAX_HOLD_TIME': '超时平仓(计划持仓到期)',
-                'SCORE_DROPPED': '评分下降平仓',
-                'REVERSE_SIGNAL': '反向信号平仓'
-            }
-            notes_reason = reason_map.get(reason)
-            if not notes_reason:
-                from app.services.close_reason_text import explain_close_reason
-                notes_reason = explain_close_reason(reason) or reason
-
+            # 7. 更新持仓状态。notes 与订单 notes 同一句中文。
             # 🔥 全部平仓（每个持仓都是独立的，直接全部平仓）
             profit_pct_at_close = 0.0
             if entry_price > 0:

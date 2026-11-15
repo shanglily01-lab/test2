@@ -1626,6 +1626,7 @@ def get_trades(account_id: int = 2, limit: int = 50, page: int = 1, page_size: i
         # connection.close()  # 复用连接，不关闭
 
         # 转换 Decimal 为 float，datetime 为字符串（UTC naive，前端按 UTC+8 展示）
+        from app.services.close_reason_text import explain_close_reason
         from app.services.strategy_display_names import format_entry_signal_cn
         for trade in trades:
             holding_minutes = calc_holding_minutes(
@@ -1636,6 +1637,8 @@ def get_trades(account_id: int = 2, limit: int = 50, page: int = 1, page_size: i
             )
             if holding_minutes is not None:
                 trade['holding_minutes'] = holding_minutes
+            raw_close = trade.get('close_reason') or ''
+            trade['close_reason'] = explain_close_reason(raw_close) or raw_close
             trade['entry_signal_cn'] = format_entry_signal_cn(
                 source=trade.get('entry_source'),
                 entry_signal_type=trade.get('entry_signal_type'),
