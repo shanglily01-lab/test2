@@ -1,7 +1,7 @@
 # 超级大脑量化交易系统 — 业务逻辑需求文档（权威版）
 
-**版本**: v4.5.88
-**日期**: 2026-11-05
+**版本**: v4.5.89
+**日期**: 2026-11-16
 **状态**: **生产逻辑唯一权威来源**（代码与本文冲突时，以本文为准改代码；改代码必须同步本文）  
 > **Telegram（§2.1）**：所有 TG 文案英文。  
 > **现行开单（§7.0）**：自动策略按剧本开 **多和空**（A1/C3 多，A2/B2/B3/C1/C4 空）。大盘偏多或偏空、48h 粗方向都不再否决。各剧本仍要自己的结构、edge、确认和入场时机。BRAIN 确认后**市价**。DeepSeek 探索/预测已下线。自选按用户方向。用户开关 `allow_long` / `allow_short` 仍有效，策略代码不写这两个开关。历史版本叠在 §16，不要用文首旧条覆盖 §7.0。  
@@ -9,7 +9,7 @@
 > **现货镜像（§7.4）**：跟 **BRAIN A1** + **DeepSeek LONG**；仅 **L0**；500U；`spot_live_enabled` 成交瞬间同步，打开不回填。  
 > **实盘**：`live_trading_enabled` / `live_close_enabled`；成交瞬间同步；**仅 L0**；北京时段闸门**已解除**（全天）。打开开关不回填。  
 > **保证金**：合约模拟统一 **1000U**。现货镜像 500U。实盘走 `max_position_value`。  
-> **退出（自动多单）**：盈利 1h 冲高回落；峰值 ≥2.20% 且未到 5% 时，从峰值回撤 **1.20** 个点锁利。大脑/破位浮亏 **-200U** 仍平仓。亏损的做多单：持仓满 **8h** 且最近已收盘 15m **连续 3 根阴线**则平；满 **12h** 且最近已收盘 5m **连续 3 根阴线**则平。DeepSeek 无硬 SL。未到这些线时，保证金浮亏满 **100%** 仍强平。
+> **退出（自动多单）**：盈利 1h 冲高回落；峰值 ≥2.20% 且未到 5% 时，从峰值回撤 **1.20** 个点锁利。峰值未到 2.20% 时，进场理由在已收盘 K 线上失效就平（`thesis_invalid`），斜率仍陡、趋势还在的单继续拿。大脑/破位浮亏 **-200U** 仍平仓。阴线/阳线只在理由算不出来时作后备：亏损满 **8h** 连续 3 根已收盘 15m 不利 K 线，或满 **12h** 连续 3 根已收盘 5m 不利 K 线（多看阴线，空看阳线）。DeepSeek 无硬 SL。未到这些线时，保证金浮亏满 **100%** 仍强平。
 
 > 旧版 `design/需求文档.md`（v3.6）已过时，仅作历史参考。  
 > AI 策略细节补充见 `docs/AI_STRATEGIES_AND_ADVISORS_ZH.md`，但**实盘同步、闸门、15m 判据以本文为准**。
@@ -57,7 +57,7 @@
 | **INV-09** | **REQ-BRAIN**：无自有 Playbook `LONG/SHORT` + 分向胜率门 → 不得开仓；BRAIN **跳过开仓顾问**；**禁止**机械抄 DeepSeek 自动开仓作为主权主路径 | 负期望灌水 |
 | **INV-10** | **REQ-BRAIN**：Big4 疲软（动量弱且相对成交量很低、量价波动很小）→ 不得开仓 | 宏观逆势亏损 |
 | **INV-11** | **REQ-BRAIN**：影线>实体×2 仍计插针。BRAIN / 破位 **A1 回调确认后市价开仓**（不再挂限价）。其它限价单超时必须取消，禁止超时转市价 | 回调后再挂限价错过抬起 |
-| **INV-12** | **DeepSeek 自动多单**：亏损不设硬 SL，扛到强平。**大脑 / 破位**：不设紧止损，浮亏达到 **-200U**（`structure_loss_cap`）即平。亏损做多另看 K 线：满 **8h** 且已收盘 15m 连续 **3** 根阴线平（`loss_15m_yin`）；满 **12h** 且已收盘 5m 连续 **3** 根阴线平（`loss_5m_yin`）。未收盘的一根不算。除此之外仍扛，强平价或保证金亏满 **100%** 仍兜底。无 SL/TP 的自动仓仍须被 `position_sl_tp_monitor` 扫描。盈利走 **1h 冲高回落**。**禁止** 4–6h 对亏损单到期强平。顾问 suggest-only；不得进入 SmartExit。自选仍可用用户 SL | 平仓权责混乱 / 牛市被紧止损扫出 / 单笔亏到几百 U 仍加仓 |
+| **INV-12** | **DeepSeek 自动多单**：亏损不设硬 SL，扛到强平。**大脑 / 破位**：不设紧止损，浮亏达到 **-200U**（`structure_loss_cap`）即平。峰值未到 **2.20%** 时，该剧本的进场理由在**已收盘** K 线上失效即平（`thesis_invalid`）：A1 为 8h 斜率 &lt; 0 或近 3 根斜率 &lt; -0.50%；A2 为镜像（斜率 &gt; 0 或近 3 根 &gt; +0.50%）；C3 为收回突破前高点；C1/B2 为收回破位前低点；B3/C4 为收盘被接受到前高之上。8h 斜率 ≥15% 只拒绝开仓，不因此平掉还在涨的多单；空单仍在跌也不因此平。峰值已到 2.20% 仍只走锁利 / 1h 冲高回落 / 5% trail。理由因 K 线不足算不出来时，亏损单才走后备：满 **8h** 已收盘 15m 连续 **3** 根不利 K 线（多 `loss_15m_yin`，空 `loss_15m_against`）；满 **12h** 已收盘 5m 连续 **3** 根。未收盘的一根不算。强平价或保证金亏满 **100%** 仍兜底。无 SL/TP 的自动仓仍须被 `position_sl_tp_monitor` 扫描。盈利走 **1h 冲高回落**。**禁止** 4–6h 对亏损单到期强平。顾问 suggest-only；不得进入 SmartExit。自选仍可用用户 SL。`thesis_invalid` 平合约的同一刻，按 `futures_pid` 平对应现货镜像 | 平仓权责混乱 / 牛市被紧止损扫出 / 单笔亏到几百 U 仍加仓 / 理由已死仍扛到 -200U |
 
 > INV-09（分向胜率门）只约束 BRAIN。破位不走该胜率门，但开仓仍受 INV-08（多空剧本都可开，方向不对齐市场也不否决）、INV-11（确认后市价）、INV-12（浮亏 -200U）。
 
@@ -382,7 +382,7 @@ GPT、战术、反转、smart_trader 不是主权开仓主路径。若仍产出�
 
 | 机制 | 行为 |
 |------|------|
-| 硬 SL/TP | **无硬 SL / 无硬 TP**。浮亏达到 **-200U** 平仓；未到该线扛到强平（INV-12） |
+| 硬 SL/TP | **无硬 SL / 无硬 TP**。峰值未到 2.20% 且进场理由失效则 `thesis_invalid` 平仓。浮亏达到 **-200U** 平仓；未到该线、理由还在，才扛到强平（INV-12） |
 | 到期 | **取消对亏损单按时长强平**。已有仓的 `planned_close_time` 对 BRAIN/破位忽略 |
 | 程序化卖点 | **1h 冲高回落**；错过结构点仍止盈；峰值 ≥2.20% 且未到 5% 时回撤 1.20 个点锁利。`midline_hold_exit` **不再执行** |
 | 持仓顾问 | **启用** DeepSeek（**结构点 thesis 复核**；**sell 只建议不执行**） |
@@ -519,7 +519,7 @@ Big4 已 LONG 时，日线 `DAILY_BEAR_PROBE` 不得否决已确认的 A1。无 
 | DeepSeek | 大脑开仓**不参与**；持仓顾问只复核落库，**不执行平仓** |
 | `deepseek_explore` / `deepseek_predict` 自动开仓 | **已下线**，不再调度 |
 | 破位 §7.2 | **独立**量化路径，买点与大脑相同，不并入 BRAIN 开仓函数 |
-| 亏损出口 | 浮亏 **-200U** 平仓。亏损做多满 8h 连续 3 根已收盘 15m 阴线，或满 12h 连续 3 根已收盘 5m 阴线，也平。其余才强平（INV-12） |
+| 亏损出口 | 浮亏 **-200U** 平仓。峰值未到 2.20% 且进场理由失效则 `thesis_invalid` 提前平。理由未知时，亏损满 8h/12h 连续 3 根已收盘不利 K 线也平（多空都有）。其余才强平（INV-12） |
 
 #### 7.3.9 实现路径（已落地）
 
@@ -811,6 +811,8 @@ Big4 已 LONG 时，日线 `DAILY_BEAR_PROBE` 不得否决已确认的 A1。无 
 | 浮盈回吐 | 峰值 ≥**2.20%** 现价 ≤+0.15% | **市价平** `structure_profit_to_loss`（中段锁利被跳空穿过时的兜底） |
 | 锁利 trail | 价格峰值 ≥**5%**，且按杠杆折成保证金收益 ≥**25%**（5 倍时两条同为 5 个点）后，回撤 ≥0.55%（Big4 LONG 多单 0.80%） | **市价平** `structure_trail_*`。未到 5% 不启动移动止盈 |
 | 持仓时长 | 浮盈停在本仓高点，或尚未走出 1h 结构卖点 | **不平**。取消 `structure_stale_take`（旧规则：≥4h 且浮盈 ≥1.50% 就卖）。亏损单仍不按时长强平 |
+| 进场理由失效 | 峰值 **&lt; 2.20%**，且已收盘 K 线让该剧本的进场理由不成立（见 INV-12）。未收盘的一根不算。8h 斜率过陡不平 | **市价平** `thesis_invalid:{剧本}:{原因}`。峰值已 ≥2.20% 不走这条，交给锁利 |
+| K 线后备 | 进场理由因 K 线不足为 `unknown`，且仍浮亏；满 8h / 12h 连续 3 根已收盘不利 K 线 | **市价平** `loss_15m_yin` / `loss_15m_against` 或 5m 对应原因。理由还在则不平 |
 | 硬 TP / 5m 早撤 / 4–6h 亏单到期 | — | **关闭** |
 
 **禁止**：BRAIN/破位走旧 `_check_ai_trail_tp` / `midline_hold_exit` / `planned_close_time_expired`。  
@@ -820,10 +822,13 @@ Big4 已 LONG 时，日线 `DAILY_BEAR_PROBE` 不得否决已确认的 A1。无 
 
 ```text
 1. 强平（liquidation：触及强平价，或保证金浮亏 ≥100%）→ 平
-2. structure_sell_high（1h 冲高回落）→ 平
-3. structure_missed_take / trail / profit_keep / profit_to_loss → 平。本仓没到过的旧极值、以及仅因持仓时长出现的小浮盈，不平
-4. 硬 SL / 美元熔断 / 5m 早撤 / 亏单到期 — 关闭
-5. 战略翻转 — 仍关；DeepSeek 持仓顾问 — 仅复核落库，sell 不执行
+2. 浮亏 -200U（structure_loss_cap）→ 平
+3. 峰值 < 2.20% 且进场理由已失效（thesis_invalid，只看已收盘 K 线）→ 平，并平对应现货镜像
+4. 理由算不出来且仍亏损：8h/12h 连续 3 根已收盘不利 K 线 → 平（多空都有）
+5. structure_sell_high（1h 冲高回落）/ structure_cover_low → 平
+6. structure_missed_take / trail / profit_keep / profit_to_loss → 平。本仓没到过的旧极值、以及仅因持仓时长出现的小浮盈，不平
+7. 硬 SL / 美元熔断 / 5m 早撤 / 亏单到期 — 关闭
+8. 战略翻转 — 仍关；DeepSeek 持仓顾问 — 仅复核落库，sell 不执行
 ```
 
 ##### 7.3.16.5 实现路径（已落地）
@@ -865,7 +870,7 @@ Big4 已 LONG 时，日线 `DAILY_BEAR_PROBE` 不得否决已确认的 A1。无 
 | 标的 | **仅 L0**（`rating_level=0`）；L1 合约仓不镜像 |
 | 账户 | `spot_positions.account_id=3`；**500U/单**（模拟与实盘同一档）；最多 5 仓；同币已有 open 则跳过 |
 | 实盘 | `spot_live_enabled`（缺省 0）。**仅**模拟现货刚 INSERT / 刚 CLOSED 的瞬间市价买/卖；用 `client_order_id=spot_live_{id}` 映射，禁止按 symbol 模糊平手工仓。打开开关**不得**扫描历史 open 仓补买（INV-01/02）。**不**进合约 `LIVE_SYNC_SOURCES` |
-| 退出 | 独立 TP/SL（抄合约成交价）+ `planned_close_time`；**不**因合约 trail/顾问而平；平仓时若实盘开关开且有映射则市价卖 |
+| 退出 | 独立 TP/SL（抄合约成交价）+ `planned_close_time`；**不**因合约 trail/顾问而平。合约 `thesis_invalid` 平仓的同一刻，按 `entry_reason` 里的 `futures_pid` 平掉对应镜像。平仓时若实盘开关开且有映射则市价卖 |
 | kill switch | `spot_trading_enabled`（缺省 0）；关则不再新开，已开仓仍监控 |
 
 旧 `spot_dca`（日 RSI<35 + MA99）**停止扫描与实盘挂单**。残留 open 仓仍走持仓监控。
@@ -1097,7 +1102,7 @@ TOP50：`top_performing_symbols` 表；模拟开仓参考，**非**实盘开仓�
 | REQ-MIDLINE | `market_cap_universe.py`, `midline_swing_config.py`, `midline_swing_scanner.py`, `entry_timing.py`, `midline_hold_exit.py`, `midline_explore_worker.py`, `midline_swing_api.py`, 破位策略页 JS/模板, `strategy_display_names.py`, `scheduler.py`, `position_sl_tp_monitor.py`, `trading_gates.py`, 开仓/持仓顾问路由 |
 | **REQ-BRAIN** | `brain_config` / `brain_strategy_orchestrator`（市值前 300）/ `market_cap_universe.py`；`paper_limit_entry` + executor expire；`trading_gates.LIVE_SYNC_SOURCES`；`smart_exit_optimizer` 排除；`validate_brain_req.py`；权威 §7.3；操作对照 `docs/BRAIN_AND_BREAKOUT_OPERATOR_ZH.md` |
 | **REQ-BRAIN-v2** | Playbook 识别 + 信号打标 + `brain_opportunities` 落库 + 分向胜率 + 评估报表；§7.3.10–7.3.15（**首版已落地**） |
-| **REQ-BRAIN-HOLD / REQ-BRAIN-RISK** | 多空剧本都可开（A1/C3 多，A2/B2/B3/C1/C4 空）；大盘多空与 48h 粗方向不再否决；同一币 1 槽、全书最多 12 笔；A1 胜率软底 45%；盈利 1h 冲高回落（高点须是本仓到过的）+ 中段回撤 1.20 个点锁利；不因持仓时长把 +1.50% 小浮盈平掉；浮亏 **-200U** 平仓；顾问 suggest-only；§7.3（**v4.5.88**） |
+| **REQ-BRAIN-HOLD / REQ-BRAIN-RISK** | 多空剧本都可开（A1/C3 多，A2/B2/B3/C1/C4 空）；大盘多空与 48h 粗方向不再否决；同一币 1 槽、全书最多 12 笔；A1 胜率软底 45%；盈利 1h 冲高回落（高点须是本仓到过的）+ 中段回撤 1.20 个点锁利；峰值未到 2.20% 时进场理由失效即平；不因持仓时长把 +1.50% 小浮盈平掉；浮亏 **-200U** 平仓；顾问 suggest-only；§7.3（**v4.5.89**） |
 | REQ-ST | `smart_trader_service.py` |
 | **REQ-SPOT** | `spot_paper_mirror.py`；`spot_live_sync.py`；`spot_trader_service.py`；`fill_paper_limit_order` 钩子；`validate_spot_paper.py`；权威 §7.4 |
 | **REQ-WATCHLIST** | `watchlist_config.py` · `watchlist_store.py` · `watchlist_orders.py` · `watchlist_api.py` · `watchlist_page.js`（浏览器直连币安合约 WS + 3s 无 tick 则 `/api/watchlist/prices` 1s 补价）· `/watchlist`；`LIVE_SYNC_SOURCES` 含 `manual_watchlist`；权威 §7.5 |
@@ -1111,6 +1116,7 @@ TOP50：`top_performing_symbols` 表；模拟开仓参考，**非**实盘开仓�
 
 | 日期 | 版本 | 变更 |
 |------|------|------|
+| 2026-11-16 | **v4.5.89** | **下车补「进场理由失效」**：峰值未到 2.20% 时，已收盘 K 线让该剧本进场理由不成立就平（`thesis_invalid`）。A1/A2 看 1h 斜率是否还在原方向（斜率过陡不平）；C3/C1/B2 看是否收回突破前的高低点；B3/C4 看空头衰竭是否被新高接受。峰值已到 2.20% 仍只走原锁利。阴线降为 K 线不足时的后备，空单同样满 8h/12h。`thesis_invalid` 同时平对应现货镜像。1h 冲高回落、-200U、强平、顾问 suggest-only 不变。需求文档: docs/REQUIREMENTS_LOGIC_ZH.md INV-12 §7.3/§7.4 已同步 |
 | 2026-11-05 | **v4.5.88** | **多空剧本都开，不再看大盘方向**：BRAIN/破位可开多 A1/C3 与空 A2/B2/B3/C1/C4。Big4 偏多不再拦空，偏空或日线探底不再拦多，48h `h1_side` 不再丢掉反向剧本。各剧本自己的结构、edge、确认、入场时机、胜率门、额度和用户 `allow_long`/`allow_short` 仍有效。Big4 疲软仍不开。不写方向开关。需求文档: docs/REQUIREMENTS_LOGIC_ZH.md INV-08 §7.0/§7.2/§7.3 已同步 |
 | 2026-10-28 | **v4.5.87** | **行情分析改为 15 分钟**：动态行情页不再每次打开都扫全历史 K 线。结果缓存 15 分钟，页面也按 15 分钟再取。K 线查询只取最近一段。需求文档: docs/REQUIREMENTS_LOGIC_ZH.md §7 已同步 |
 | 2026-10-28 | **v4.5.86** | **下线 DeepSeek 探索/预测**：菜单、页面、API 和调度删除。持仓顾问保留。新增「动态行情实时分析」：市值前 100，用 24h、1h RSI、资金费率、4h/1h/15m 已收盘 K 线给出情绪、当前走势和后续推演。不下单。需求文档: docs/REQUIREMENTS_LOGIC_ZH.md §7 已同步 |

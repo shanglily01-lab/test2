@@ -123,6 +123,57 @@ def _is_l0_symbol(symbol: str, cursor=None) -> Tuple[bool, str]:
     return False, f"spot_requires_L0:level={rating_level}"
 
 
+def spot_reason_links_futures(entry_reason: str, futures_position_id: int) -> bool:
+    """True when this spot row was opened for that futures position id."""
+    text = entry_reason or ""
+    token = f"futures_pid={int(futures_position_id)}"
+    start = 0
+    while True:
+        at = text.find(token, start)
+        if at < 0:
+            return False
+        end = at + len(token)
+        if end >= len(text) or not text[end].isdigit():
+            return True
+        start = end
+
+
+def close_spot_mirror_for_futures(futures_position_id: int, reason: str) -> None:
+    """合约 thesis_invalid 平掉的同一刻，平掉 entry_reason 里记下的那笔现货镜像。"""
+    if not futures_position_id:
+        return
+    conn = None
+    try:
+        conn = _get_conn()
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT id, symbol, entry_reason FROM spot_positions "
+            "WHERE status='open' AND account_id=%s",
+            (SPOT_ACCOUNT_ID,),
+        )
+        rows = list(cur.fetchall() or [])
+        cur.close()
+    except Exception as e:
+        logger.warning(f"[现货镜像] 查找 futures_pid={futures_position_id} 失败: {e}")
+        return
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+    matched = [
+        row for row in rows
+        if spot_reason_links_futures(str(row.get("entry_reason") or ""), futures_position_id)
+    ]
+    if not matched:
+        return
+    from app.services.spot_trader_service import _close_position
+
+    for row in matched:
+        _close_position(int(row["id"]), str(row["symbol"]), str(reason or "thesis_invalid")[:80])
+
+
 def maybe_mirror_spot_from_paper_fill(
     *,
     account_id: int,

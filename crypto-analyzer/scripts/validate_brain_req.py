@@ -91,6 +91,13 @@ def test_imports_and_config() -> None:
     assert losing_long_candle_stop_reason("LONG", -10, 7.9 * 3600, yin15, yin5, clock) is None
     assert losing_long_candle_stop_reason("LONG", 1, 9 * 3600, yin15, yin5, clock) is None
     assert losing_long_candle_stop_reason("SHORT", -10, 9 * 3600, yin15, yin5, clock) is None
+    yang15 = _yin(3, 15, end_15, close_px=11.0)
+    assert losing_long_candle_stop_reason(
+        "SHORT", -10, 8 * 3600, yang15, [], clock,
+    ) == "loss_15m_against:3"
+    assert losing_long_candle_stop_reason(
+        "SHORT", -10, 12 * 3600, [], _yin(3, 5, end_5, close_px=11.0), clock,
+    ) == "loss_5m_against:3"
     assert losing_long_candle_stop_reason("LONG", -10, 8 * 3600, yin15, [], clock) == "loss_15m_yin:3"
     assert losing_long_candle_stop_reason(
         "LONG", -10, 8 * 3600, _yin(4, 15, end_15), [], clock,
@@ -549,6 +556,10 @@ def test_brain_risk_params() -> None:
         _fail("monitor 未接入结构仓亏损上限")
     if "losing_long_candle_stop_reason" not in mon2:
         _fail("monitor 未接入亏损阴线止损")
+    if "thesis_invalid_decision" not in mon2 or 'thesis_state == "unknown"' not in mon2:
+        _fail("monitor 未把阴线降成进场理由未知时的后备")
+    if "close_spot_mirror_for_futures" not in mon2:
+        _fail("monitor 未在 thesis_invalid 时平现货镜像")
     if "_skip_hard_stop" not in mon2 or "load_1h_rows" not in mon2:
         _fail("monitor 未接入牛市无硬SL / 1h 冲高回落")
     if "_check_brain_5m_adverse_exit" not in mon2 or "brain_5m_adverse" not in mon2:
@@ -1703,6 +1714,125 @@ def test_rsi_entry_timing() -> None:
     _ok("15m RSI gates long-hot / short-rising timing")
 
 
+def test_thesis_invalid_exit() -> None:
+    from datetime import datetime, timedelta
+
+    from app.services.spot_paper_mirror import spot_reason_links_futures
+    from app.services.structure_swing_exit import thesis_invalid_decision
+
+    clock = datetime(2026, 11, 16, 12, 0, 0)
+
+    def hours(closes):
+        start = clock - timedelta(hours=len(closes))
+        rows = []
+        for i, close in enumerate(closes):
+            rows.append({
+                "open_price": close,
+                "high_price": close,
+                "low_price": close,
+                "close_price": close,
+                "open_time": start + timedelta(hours=i),
+            })
+        return rows
+
+    rising = [100 + i * 0.4 for i in range(12)]
+    state, reason = thesis_invalid_decision(
+        "A1", "LONG", 0.01, rows_1h=hours(rising), now=clock,
+    )
+    assert state == "hold" and reason is None, (state, reason)
+
+    falling = [100, 100, 100, 100] + [100 - i * 1.2 for i in range(8)]
+    state, reason = thesis_invalid_decision(
+        "A1", "LONG", 0.015, rows_1h=hours(falling), now=clock,
+    )
+    assert state == "exit" and "thesis_invalid:A1:1h_slope_still_falling" in (reason or ""), (state, reason)
+
+    state, reason = thesis_invalid_decision(
+        "A1", "LONG", 0.022, rows_1h=hours(falling), now=clock,
+    )
+    assert state == "hold" and reason is None, (state, reason)
+
+    steep = [100, 100, 100, 100, 100, 108, 112, 116, 120, 124, 128, 130]
+    state, reason = thesis_invalid_decision(
+        "A1", "LONG", 0.018, rows_1h=hours(steep), now=clock,
+    )
+    assert state == "hold", (state, reason)
+
+    state, reason = thesis_invalid_decision(
+        "A2", "SHORT", 0.01, rows_1h=hours(rising), now=clock,
+    )
+    assert state == "exit" and (reason or "").startswith("thesis_invalid:A2:"), (state, reason)
+    state, reason = thesis_invalid_decision(
+        "A2", "SHORT", 0.01, rows_1h=hours(falling), now=clock,
+    )
+    assert state == "hold", (state, reason)
+
+    state, reason = thesis_invalid_decision(
+        "A1", "LONG", 0.01, rows_1h=hours([100, 101, 102]), now=clock,
+    )
+    assert state == "unknown" and reason is None, (state, reason)
+
+    forming = hours(rising)
+    forming.append({
+        "open_price": 40, "high_price": 40, "low_price": 30, "close_price": 30,
+        "open_time": clock,
+    })
+    state, reason = thesis_invalid_decision(
+        "A1", "LONG", 0.01, rows_1h=forming, now=clock,
+    )
+    assert state == "hold", (state, reason)
+
+    bars = []
+    start = clock - timedelta(minutes=15 * 20)
+    for i in range(20):
+        px = 100.0 if i < 12 else 110.0
+        close = 99.0 if i == 19 else px
+        high = 110.0 if i >= 12 else 100.0
+        bars.append({
+            "open_price": px,
+            "high_price": high,
+            "low_price": min(px, close) * 0.99,
+            "close_price": close,
+            "open_time": start + timedelta(minutes=15 * i),
+        })
+    state, reason = thesis_invalid_decision(
+        "C3", "LONG", 0.01, rows_15m=bars, now=clock,
+    )
+    assert state == "exit" and "breakout_reclaimed" in (reason or ""), (state, reason)
+    for row in bars:
+        row["close_price"] = 110.0
+    state, reason = thesis_invalid_decision(
+        "C3", "LONG", 0.01, rows_15m=bars, now=clock,
+    )
+    assert state == "hold", (state, reason)
+
+    exh = []
+    start = clock - timedelta(minutes=15 * 12)
+    for i in range(12):
+        close = 102.0 if i == 11 else 100.0
+        high = 102.5 if i == 11 else 101.0
+        exh.append({
+            "open_price": 100.0,
+            "high_price": high,
+            "low_price": 99.0,
+            "close_price": close,
+            "open_time": start + timedelta(minutes=15 * i),
+        })
+    state, reason = thesis_invalid_decision(
+        "B3", "SHORT", 0.005, rows_15m=exh, now=clock,
+    )
+    assert state == "exit" and "new_high_accepted" in (reason or ""), (state, reason)
+    state, reason = thesis_invalid_decision(
+        "C4", "SHORT", 0.030, rows_15m=exh, now=clock,
+    )
+    assert state == "hold" and reason is None, (state, reason)
+
+    assert spot_reason_links_futures("mirror brain_swing A1 futures_pid=12 | hi", 12)
+    assert not spot_reason_links_futures("mirror brain_swing A1 futures_pid=123 | hi", 12)
+    assert not spot_reason_links_futures("no link", 12)
+    _ok("thesis invalid exits before 2.20% and leaves steep trends")
+
+
 def test_structure_swing_exit() -> None:
     from app.services.entry_timing import compute_structure_exit
     from app.services.structure_swing_exit import (
@@ -2188,6 +2318,7 @@ def main() -> int:
     test_entry_timing_a2_b2_wait_for_reject()
     test_entry_timing_c3_midline_follow()
     test_rsi_entry_timing()
+    test_thesis_invalid_exit()
     test_structure_swing_exit()
     test_symbol_open_cap()
     test_h1_bull_pullback()

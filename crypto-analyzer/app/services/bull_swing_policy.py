@@ -149,8 +149,17 @@ def _as_utc_naive(value: Any) -> Optional[datetime]:
     return None
 
 
-def _closed_yin_flags(rows: Optional[Sequence[Any]], interval_s: int, now: datetime) -> list:
-    """已收盘 K 线里，做多阴线（收盘 < 开盘）为 True。未收盘的一根不算。"""
+def _closed_against_flags(
+    rows: Optional[Sequence[Any]],
+    interval_s: int,
+    now: datetime,
+    side: str,
+) -> list:
+    """已收盘 K 线里，对持仓方向不利的一根为 True。未收盘的一根不算。
+
+    做多看阴线（收盘 < 开盘）。做空看阳线（收盘 > 开盘）。
+    """
+    short = str(side or "").upper() == "SHORT"
     flags = []
     step = timedelta(seconds=int(interval_s))
     for row in rows or []:
@@ -169,10 +178,10 @@ def _closed_yin_flags(rows: Optional[Sequence[Any]], interval_s: int, now: datet
             continue
         if open_px <= 0 or close_px <= 0:
             continue
-        opened = _as_utc_naive(row.get("open_time"))
+        opened = _as_utc_naive(row.get("open_time") or row.get("timestamp"))
         if opened is None or opened + step > now:
             continue
-        flags.append(close_px < open_px)
+        flags.append(close_px > open_px if short else close_px < open_px)
     return flags
 
 
@@ -193,8 +202,13 @@ def losing_long_candle_stop_reason(
     rows_5m: Optional[Sequence[Any]] = None,
     now: Optional[datetime] = None,
 ) -> Optional[str]:
-    """亏损的做多单：8h 后连续 3 根已收盘 15m 阴线，或 12h 后连续 3 根已收盘 5m 阴线。"""
-    if str(side or "").upper() != "LONG":
+    """K 线不够、进场理由算不出来时的后备。
+
+    亏损单满 8h：已收盘 15m 连续 3 根对持仓不利（多看阴线，空看阳线）。
+    否则满 12h：已收盘 5m 连续 3 根。盈利单不走。进场理由还在时不要调用。
+    """
+    side_u = str(side or "").upper()
+    if side_u not in ("LONG", "SHORT"):
         return None
     try:
         pnl = float(unrealized_usd)
@@ -206,14 +220,16 @@ def losing_long_candle_stop_reason(
     clock = now or datetime.utcnow()
     if clock.tzinfo is not None:
         clock = clock.astimezone(timezone.utc).replace(tzinfo=None)
-    n15 = _trailing_true(_closed_yin_flags(rows_15m, 15 * 60, clock))
+    tag15 = "loss_15m_against" if side_u == "SHORT" else "loss_15m_yin"
+    tag5 = "loss_5m_against" if side_u == "SHORT" else "loss_5m_yin"
+    n15 = _trailing_true(_closed_against_flags(rows_15m, 15 * 60, clock, side_u))
     if n15 >= LOSS_YIN_STREAK:
-        return f"loss_15m_yin:{n15}"
+        return f"{tag15}:{n15}"
     if age_h < LOSS_YIN_5M_MIN_HOURS:
         return None
-    n5 = _trailing_true(_closed_yin_flags(rows_5m, 5 * 60, clock))
+    n5 = _trailing_true(_closed_against_flags(rows_5m, 5 * 60, clock, side_u))
     if n5 >= LOSS_YIN_STREAK:
-        return f"loss_5m_yin:{n5}"
+        return f"{tag5}:{n5}"
     return None
 
 

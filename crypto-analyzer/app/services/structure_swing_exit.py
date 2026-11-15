@@ -3,7 +3,11 @@
 Preferred take-profit is a 1h pump-giveback of a high this position actually
 reached. A swing high from before the pullback entry is not a sell, and time
 alone never banks a small green. If a qualified peak is given back, lock the
-remainder. Losers have no hard SL — ride to liquidation.
+remainder.
+
+Before the 2.20% profit-lock zone, a position also leaves when its own entry
+thesis is dead on closed bars. A steep but still-valid slope is not an exit.
+Losers still have the -200U cap and liquidation behind that.
 """
 from __future__ import annotations
 
@@ -102,6 +106,165 @@ def playbook_name(playbook_row: Optional[Dict[str, Any]] = None, raw: str = "") 
 
 def is_follow_playbook(playbook_row: Optional[Dict[str, Any]] = None, raw: str = "") -> bool:
     return playbook_name(playbook_row, raw) in STRUCTURE_FOLLOW_PLAYBOOKS
+
+
+def _bar_open_time(row: Dict[str, Any]):
+    from app.services.bull_swing_policy import _as_utc_naive
+
+    return _as_utc_naive(row.get("open_time") or row.get("timestamp"))
+
+
+def _bar_px(row: Dict[str, Any], *keys: str) -> float:
+    for key in keys:
+        value = row.get(key)
+        if value is not None:
+            return _f(value)
+    return 0.0
+
+
+def closed_bars(
+    rows: Optional[List[Dict[str, Any]]],
+    interval_s: int,
+    now=None,
+) -> List[Dict[str, Any]]:
+    """Drop the forming bar. A bar without open_time cannot be proven closed."""
+    from datetime import datetime, timedelta, timezone
+
+    clock = now or datetime.utcnow()
+    if getattr(clock, "tzinfo", None) is not None:
+        clock = clock.astimezone(timezone.utc).replace(tzinfo=None)
+    step = timedelta(seconds=int(interval_s))
+    out: List[Dict[str, Any]] = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        opened = _bar_open_time(row)
+        if opened is None or opened + step > clock:
+            continue
+        out.append(row)
+    return out
+
+
+def _closed_slope_pct(rows_1h: List[Dict[str, Any]], bars: int, now=None) -> Optional[float]:
+    from app.services.entry_timing import _h1_slope_pct
+
+    closed = closed_bars(rows_1h, 3600, now)
+    closes = [_bar_px(row, "close_price", "close") for row in closed]
+    closes = [px for px in closes if px > 0]
+    if len(closes) < bars + 1:
+        return None
+    return _h1_slope_pct(closes, 0.0, bars)
+
+
+def _pullback_slope_dead(rows_1h: List[Dict[str, Any]], side: str, now=None) -> Optional[str]:
+    """None when the series is too short. Empty string when the slope still holds."""
+    from app.services.entry_timing import H1_SLOPE_FALL_MIN_PCT
+
+    slope = _closed_slope_pct(rows_1h, 8, now)
+    fall = _closed_slope_pct(rows_1h, 3, now)
+    if slope is None or fall is None:
+        return None
+    side_u = (side or "").upper()
+    if side_u == "LONG":
+        if slope < 0 or fall < H1_SLOPE_FALL_MIN_PCT:
+            return "1h_slope_still_falling"
+        return ""
+    if slope > 0 or fall > abs(H1_SLOPE_FALL_MIN_PCT):
+        return "1h_slope_turned_up"
+    return ""
+
+
+def _breakout_reclaimed(rows_15m: List[Dict[str, Any]], side: str, now=None) -> Optional[str]:
+    """None when 15m history is too short. Empty string when the break still holds."""
+    from app.services.entry_timing import _pre_impulse_high
+
+    closed = closed_bars(rows_15m, 15 * 60, now)
+    if len(closed) < 12:
+        return None
+    highs = [_bar_px(row, "high_price", "high") for row in closed]
+    lows = [_bar_px(row, "low_price", "low") for row in closed]
+    closes = [_bar_px(row, "close_price", "close") for row in closed]
+    if min(highs) <= 0 or min(lows) <= 0 or min(closes) <= 0:
+        return None
+    side_u = (side or "").upper()
+    last = closes[-1]
+    if side_u == "LONG":
+        level = _pre_impulse_high(highs)
+        if level <= 0:
+            return None
+        if last < level * 0.997 and max(highs[-3:]) > level:
+            return "breakout_reclaimed"
+        return ""
+    look_lo = min(lows[-48:-2]) if len(lows) >= 50 else min(lows[:-1])
+    if look_lo > 0 and last > look_lo * 1.004 and last > closes[-3]:
+        return "breakdown_reclaimed"
+    return ""
+
+
+def _exhaustion_accepted(rows_15m: List[Dict[str, Any]], now=None) -> Optional[str]:
+    """Short exhaustion dies when a closed bar is accepted above the prior high."""
+    from app.services.entry_timing import INVALIDATION_BUFFER
+
+    closed = closed_bars(rows_15m, 15 * 60, now)
+    if len(closed) < 9:
+        return None
+    highs = [_bar_px(row, "high_price", "high") for row in closed]
+    closes = [_bar_px(row, "close_price", "close") for row in closed]
+    prior_hi = max(highs[-9:-1])
+    if prior_hi <= 0 or closes[-1] <= 0:
+        return None
+    if closes[-1] > prior_hi * (1.0 + INVALIDATION_BUFFER):
+        return "new_high_accepted"
+    return ""
+
+
+def thesis_invalid_decision(
+    playbook: str,
+    side: str,
+    peak_pct: float,
+    rows_1h: Optional[List[Dict[str, Any]]] = None,
+    rows_15m: Optional[List[Dict[str, Any]]] = None,
+    now=None,
+) -> Tuple[str, Optional[str]]:
+    """Whether a structure position should leave before the 2.20% lock zone.
+
+    Returns ``("hold", None)`` when the entry reason is still alive, or the
+    peak is already in the profit-lock zone. ``("unknown", None)`` when the
+    closed-bar series is too short to judge — the candle backup may run.
+    ``("exit", reason)`` when the reason that opened the trade is gone.
+
+    An 8h slope steeper than 15% is an entry refusal, not an exit. A long
+    that is still climbing stays. A short that is still falling stays.
+    """
+    peak = _f(peak_pct)
+    if peak * 100.0 + 1e-9 >= STRUCTURE_GIVEBACK_PEAK_PCT:
+        return "hold", None
+    name = playbook_name({"playbook": playbook}, playbook)
+    side_u = (side or "").upper()
+    if name == "A1" and side_u == "LONG":
+        why = _pullback_slope_dead(rows_1h or [], "LONG", now)
+        code = "1h_slope_still_falling"
+    elif name == "A2" and side_u == "SHORT":
+        why = _pullback_slope_dead(rows_1h or [], "SHORT", now)
+        code = "1h_slope_turned_up"
+    elif name == "C3" and side_u == "LONG":
+        why = _breakout_reclaimed(rows_15m or [], "LONG", now)
+        code = "breakout_reclaimed"
+    elif name in ("C1", "B2") and side_u == "SHORT":
+        why = _breakout_reclaimed(rows_15m or [], "SHORT", now)
+        if why and name == "B2":
+            why = "failed_bounce_reclaimed"
+        code = "failed_bounce_reclaimed" if name == "B2" else "breakdown_reclaimed"
+    elif name in ("B3", "C4") and side_u == "SHORT":
+        why = _exhaustion_accepted(rows_15m or [], now)
+        code = "new_high_accepted"
+    else:
+        return "unknown", None
+    if why is None:
+        return "unknown", None
+    if not why:
+        return "hold", None
+    return "exit", f"thesis_invalid:{name}:{why or code}"
 
 
 def position_reached_structure_extreme(

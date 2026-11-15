@@ -15,7 +15,7 @@ import asyncio
 import datetime as _dt
 import os
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import pymysql
 from loguru import logger
@@ -342,6 +342,7 @@ class PositionSLTPMonitor:
         self._peak_pnl_map: Dict[int, float] = {}
         self._trend_exit_cache: Dict[int, tuple[float, Optional[str]]] = {}
         self._yin_stop_cache: Dict[int, tuple[float, Optional[str]]] = {}
+        self._thesis_cache: Dict[int, tuple] = {}
         # disable_sl_tp_hold 开关缓存，避免每秒查 DB
         self._disable_cache: tuple[float, bool] = (0.0, False)
         self._disable_cache_ttl = 10.0
@@ -398,6 +399,7 @@ class PositionSLTPMonitor:
         self._peak_pnl_map = {k: v for k, v in self._peak_pnl_map.items() if k in alive_pids}
         self._trend_exit_cache = {k: v for k, v in self._trend_exit_cache.items() if k in alive_pids}
         self._yin_stop_cache = {k: v for k, v in self._yin_stop_cache.items() if k in alive_pids}
+        self._thesis_cache = {k: v for k, v in self._thesis_cache.items() if k in alive_pids}
 
         now = time.time()
         for pos in positions:
@@ -615,7 +617,22 @@ class PositionSLTPMonitor:
                         self._peak_pnl_map.pop(pid, None)
                         self._do_close(pid, symbol, side, cap_reason, price, now)
                         continue
-                    if u_pnl < 0 and age_s >= 8 * 3600:
+                    thesis_state, thesis_reason = self._check_thesis_invalid(
+                        pid, pos, symbol, side, new_peak, now,
+                    )
+                    if thesis_state == "exit" and thesis_reason:
+                        self._sync_peak_to_db(pid, new_peak * 100)
+                        logger.info(
+                            f"[thesis invalid] pid={pid} {symbol} {side} "
+                            f"reason={thesis_reason} price={price:.6f} "
+                            f"peak={new_peak * 100:.2f}% pnl_pct={pnl_pct * 100:.2f}%"
+                        )
+                        self._cooldown[pid] = now + self._cooldown_seconds
+                        self._peak_pnl_map.pop(pid, None)
+                        self._thesis_cache.pop(pid, None)
+                        self._do_close(pid, symbol, side, thesis_reason, price, now)
+                        continue
+                    if thesis_state == "unknown" and u_pnl < 0 and age_s >= 8 * 3600:
                         yin_reason = self._check_losing_yin_stop(
                             pid, symbol, side, u_pnl, age_s, now,
                         )
@@ -904,6 +921,42 @@ class PositionSLTPMonitor:
             logger.debug(f"[BRAIN 5m] DB kline fail {symbol}: {e}")
             return []
 
+    def _check_thesis_invalid(
+        self,
+        pid: int,
+        pos: Dict[str, Any],
+        symbol: str,
+        side: str,
+        peak_pct: float,
+        now: float,
+    ) -> Tuple[str, Optional[str]]:
+        cached = self._thesis_cache.get(pid)
+        if cached and (now - cached[0]) < 20.0:
+            return cached[1], cached[2]
+        try:
+            from app.services.structure_swing_exit import (
+                load_15m_rows,
+                load_1h_rows,
+                playbook_name,
+                playbook_row_from_position,
+                thesis_invalid_decision,
+            )
+
+            row = playbook_row_from_position(pos)
+            name = playbook_name(row, str(pos.get("entry_signal_type") or ""))
+            state, reason = thesis_invalid_decision(
+                name,
+                side,
+                peak_pct,
+                rows_1h=load_1h_rows(symbol),
+                rows_15m=load_15m_rows(symbol),
+            )
+        except Exception as e:
+            logger.debug(f"[thesis invalid] {symbol} 判定失败: {e}")
+            state, reason = "unknown", None
+        self._thesis_cache[pid] = (now, state, reason)
+        return state, reason
+
     def _check_losing_yin_stop(
         self,
         pid: int,
@@ -1108,6 +1161,12 @@ class PositionSLTPMonitor:
                 f"pnl_pct={inner.get('pnl_pct')} "
                 f"exit_price={inner.get('exit_price') or inner.get('close_price')}"
             )
+            if str(reason or "").startswith("thesis_invalid"):
+                try:
+                    from app.services.spot_paper_mirror import close_spot_mirror_for_futures
+                    close_spot_mirror_for_futures(pid, reason)
+                except Exception as spot_ex:
+                    logger.warning(f"[SL/TP Monitor] 现货镜像随 thesis 平仓失败 pid={pid}: {spot_ex}")
 
     def _maybe_structure_swing_close(
         self,
