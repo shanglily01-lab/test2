@@ -270,7 +270,27 @@
 
         function _closeReason(pos) {
             if (!pos) return '--';
-            var notes = (pos.notes || '').toUpperCase();
+            var rawNotes = pos.notes || pos.close_reason_cn || '';
+            if (rawNotes.indexOf('进场理由失效') === 0 || rawNotes.indexOf('浮亏达到') === 0
+                || rawNotes.indexOf('1小时冲高') === 0 || rawNotes.indexOf('峰值超过') === 0
+                || rawNotes.indexOf('亏损满') === 0 || rawNotes.indexOf('空单在低点') === 0
+                || rawNotes.indexOf('错过结构') === 0 || rawNotes.indexOf('价格走出5%') === 0) {
+                return rawNotes;
+            }
+            var blob = ((pos.notes || '') + ' ' + (pos.close_reason || '')).toLowerCase();
+            if (blob.indexOf('thesis_invalid') >= 0) return '进场理由失效';
+            if (blob.indexOf('structure_loss_cap') >= 0) return '浮亏达到200U，平仓';
+            if (blob.indexOf('structure_sell_high') >= 0) return '1小时冲高回落';
+            if (blob.indexOf('structure_cover_low') >= 0) return '空单低点回补';
+            if (blob.indexOf('structure_profit_keep') >= 0) return '回撤锁利';
+            if (blob.indexOf('structure_profit_to_loss') >= 0) return '利润跌回成本附近';
+            if (blob.indexOf('structure_missed_take') >= 0) return '错过结构点，落袋';
+            if (blob.indexOf('structure_trail_') >= 0) return '移动止盈';
+            if (blob.indexOf('loss_15m_yin') >= 0) return '亏损满8小时，15分钟连续阴线';
+            if (blob.indexOf('loss_5m_yin') >= 0) return '亏损满12小时，5分钟连续阴线';
+            if (blob.indexOf('loss_15m_against') >= 0) return '亏损满8小时，15分钟连续阳线';
+            if (blob.indexOf('loss_5m_against') >= 0) return '亏损满12小时，5分钟连续阳线';
+            var notes = rawNotes.toUpperCase();
             var reason = (pos.close_reason || '').toUpperCase();
             var combined = notes + ' ' + reason;
             if (combined.indexOf('STOP_LOSS') >= 0 || combined.indexOf('SL') >= 0) return 'SL';

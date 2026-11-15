@@ -119,6 +119,18 @@ def parse_close_reason(notes: str) -> tuple:
     if not notes:
         return 'unknown', '未知'
 
+    from app.services.close_reason_text import close_reason_code, explain_close_reason
+
+    explained = explain_close_reason(notes)
+    code = close_reason_code(notes)
+    if explained != notes or code in (
+        "thesis_invalid", "structure_loss_cap", "structure_sell_high",
+        "structure_cover_low", "structure_profit_keep", "structure_profit_to_loss",
+        "structure_missed_take", "structure_trail",
+        "loss_15m_yin", "loss_5m_yin", "loss_15m_against", "loss_5m_against",
+    ):
+        return code, explained
+
     notes_lower = notes.lower()
 
     # Gemini 持仓顾问平仓 (notes 可能是 "gemini_advisor(...)" 或 "...|gemini_advisor:reason")

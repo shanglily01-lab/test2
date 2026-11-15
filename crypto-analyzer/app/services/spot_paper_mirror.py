@@ -171,7 +171,9 @@ def close_spot_mirror_for_futures(futures_position_id: int, reason: str) -> None
     from app.services.spot_trader_service import _close_position
 
     for row in matched:
-        _close_position(int(row["id"]), str(row["symbol"]), str(reason or "thesis_invalid")[:80])
+        from app.services.close_reason_text import explain_close_reason
+        spot_reason = explain_close_reason(reason) or "进场理由失效"
+        _close_position(int(row["id"]), str(row["symbol"]), spot_reason[:80])
 
 
 def maybe_mirror_spot_from_paper_fill(

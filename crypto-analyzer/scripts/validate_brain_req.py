@@ -1827,6 +1827,14 @@ def test_thesis_invalid_exit() -> None:
     )
     assert state == "hold" and reason is None, (state, reason)
 
+    from app.services.close_reason_text import explain_close_reason
+    cn = explain_close_reason("thesis_invalid:A1:1h_slope_still_falling")
+    assert cn.startswith("进场理由失效：A1"), cn
+    assert "转跌" in cn
+    assert explain_close_reason("structure_loss_cap:-200") == "浮亏达到200U，平仓"
+    assert explain_close_reason("structure_profit_keep:peak=3%") == "峰值超过2.20%后回撤1.20个点，锁定利润"
+    assert explain_close_reason(cn) == cn
+
     assert spot_reason_links_futures("mirror brain_swing A1 futures_pid=12 | hi", 12)
     assert not spot_reason_links_futures("mirror brain_swing A1 futures_pid=123 | hi", 12)
     assert not spot_reason_links_futures("no link", 12)

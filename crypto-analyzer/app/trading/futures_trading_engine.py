@@ -1774,7 +1774,10 @@ class FuturesTradingEngine:
                 'SCORE_DROPPED': '评分下降平仓',
                 'REVERSE_SIGNAL': '反向信号平仓'
             }
-            notes_reason = reason_map.get(reason, reason)
+            notes_reason = reason_map.get(reason)
+            if not notes_reason:
+                from app.services.close_reason_text import explain_close_reason
+                notes_reason = explain_close_reason(reason) or reason
 
             # 🔥 全部平仓（每个持仓都是独立的，直接全部平仓）
             profit_pct_at_close = 0.0
