@@ -1718,8 +1718,13 @@ def test_thesis_invalid_exit() -> None:
     from datetime import datetime, timedelta
 
     from app.services.spot_paper_mirror import spot_reason_links_futures
-    from app.services.structure_swing_exit import thesis_invalid_decision
+    from app.services.structure_swing_exit import (
+        THESIS_INVALID_MIN_HOLD_HOURS,
+        thesis_invalid_decision,
+    )
 
+    assert THESIS_INVALID_MIN_HOLD_HOURS == 4.0
+    held = THESIS_INVALID_MIN_HOLD_HOURS * 3600.0
     clock = datetime(2026, 11, 16, 12, 0, 0)
 
     def hours(closes):
@@ -1737,38 +1742,46 @@ def test_thesis_invalid_exit() -> None:
 
     rising = [100 + i * 0.4 for i in range(12)]
     state, reason = thesis_invalid_decision(
-        "A1", "LONG", 0.01, rows_1h=hours(rising), now=clock,
+        "A1", "LONG", 0.01, rows_1h=hours(rising), now=clock, age_s=held,
     )
     assert state == "hold" and reason is None, (state, reason)
 
     falling = [100, 100, 100, 100] + [100 - i * 1.2 for i in range(8)]
     state, reason = thesis_invalid_decision(
-        "A1", "LONG", 0.015, rows_1h=hours(falling), now=clock,
+        "A1", "LONG", 0.015, rows_1h=hours(falling), now=clock, age_s=held,
     )
     assert state == "exit" and "thesis_invalid:A1:1h_slope_still_falling" in (reason or ""), (state, reason)
+    state, reason = thesis_invalid_decision(
+        "A1", "LONG", 0.015, rows_1h=hours(falling), now=clock, age_s=held - 1,
+    )
+    assert state == "hold" and reason is None, (state, reason)
+    state, reason = thesis_invalid_decision(
+        "A1", "LONG", 0.015, rows_1h=hours(falling), now=clock, age_s=30,
+    )
+    assert state == "hold" and reason is None, (state, reason)
 
     state, reason = thesis_invalid_decision(
-        "A1", "LONG", 0.022, rows_1h=hours(falling), now=clock,
+        "A1", "LONG", 0.022, rows_1h=hours(falling), now=clock, age_s=held,
     )
     assert state == "hold" and reason is None, (state, reason)
 
     steep = [100, 100, 100, 100, 100, 108, 112, 116, 120, 124, 128, 130]
     state, reason = thesis_invalid_decision(
-        "A1", "LONG", 0.018, rows_1h=hours(steep), now=clock,
+        "A1", "LONG", 0.018, rows_1h=hours(steep), now=clock, age_s=held,
     )
     assert state == "hold", (state, reason)
 
     state, reason = thesis_invalid_decision(
-        "A2", "SHORT", 0.01, rows_1h=hours(rising), now=clock,
+        "A2", "SHORT", 0.01, rows_1h=hours(rising), now=clock, age_s=held,
     )
     assert state == "exit" and (reason or "").startswith("thesis_invalid:A2:"), (state, reason)
     state, reason = thesis_invalid_decision(
-        "A2", "SHORT", 0.01, rows_1h=hours(falling), now=clock,
+        "A2", "SHORT", 0.01, rows_1h=hours(falling), now=clock, age_s=held,
     )
     assert state == "hold", (state, reason)
 
     state, reason = thesis_invalid_decision(
-        "A1", "LONG", 0.01, rows_1h=hours([100, 101, 102]), now=clock,
+        "A1", "LONG", 0.01, rows_1h=hours([100, 101, 102]), now=clock, age_s=held,
     )
     assert state == "unknown" and reason is None, (state, reason)
 
@@ -1778,7 +1791,7 @@ def test_thesis_invalid_exit() -> None:
         "open_time": clock,
     })
     state, reason = thesis_invalid_decision(
-        "A1", "LONG", 0.01, rows_1h=forming, now=clock,
+        "A1", "LONG", 0.01, rows_1h=forming, now=clock, age_s=held,
     )
     assert state == "hold", (state, reason)
 
@@ -1796,13 +1809,17 @@ def test_thesis_invalid_exit() -> None:
             "open_time": start + timedelta(minutes=15 * i),
         })
     state, reason = thesis_invalid_decision(
-        "C3", "LONG", 0.01, rows_15m=bars, now=clock,
+        "C3", "LONG", 0.01, rows_15m=bars, now=clock, age_s=held,
     )
     assert state == "exit" and "breakout_reclaimed" in (reason or ""), (state, reason)
+    state, reason = thesis_invalid_decision(
+        "C3", "LONG", 0.01, rows_15m=bars, now=clock, age_s=60,
+    )
+    assert state == "hold" and reason is None, (state, reason)
     for row in bars:
         row["close_price"] = 110.0
     state, reason = thesis_invalid_decision(
-        "C3", "LONG", 0.01, rows_15m=bars, now=clock,
+        "C3", "LONG", 0.01, rows_15m=bars, now=clock, age_s=held,
     )
     assert state == "hold", (state, reason)
 
@@ -1819,11 +1836,15 @@ def test_thesis_invalid_exit() -> None:
             "open_time": start + timedelta(minutes=15 * i),
         })
     state, reason = thesis_invalid_decision(
-        "B3", "SHORT", 0.005, rows_15m=exh, now=clock,
+        "B3", "SHORT", 0.005, rows_15m=exh, now=clock, age_s=0,
+    )
+    assert state == "hold" and reason is None, (state, reason)
+    state, reason = thesis_invalid_decision(
+        "B3", "SHORT", 0.005, rows_15m=exh, now=clock, age_s=held,
     )
     assert state == "exit" and "new_high_accepted" in (reason or ""), (state, reason)
     state, reason = thesis_invalid_decision(
-        "C4", "SHORT", 0.030, rows_15m=exh, now=clock,
+        "C4", "SHORT", 0.030, rows_15m=exh, now=clock, age_s=held,
     )
     assert state == "hold" and reason is None, (state, reason)
 
@@ -1838,7 +1859,10 @@ def test_thesis_invalid_exit() -> None:
     assert spot_reason_links_futures("mirror brain_swing A1 futures_pid=12 | hi", 12)
     assert not spot_reason_links_futures("mirror brain_swing A1 futures_pid=123 | hi", 12)
     assert not spot_reason_links_futures("no link", 12)
-    _ok("thesis invalid exits before 2.20% and leaves steep trends")
+    mon_txt = (ROOT / "app/services/position_sl_tp_monitor.py").read_text(encoding="utf-8")
+    if "THESIS_INVALID_MIN_HOLD_HOURS" not in mon_txt:
+        _fail("monitor 未要求进场理由失效至少持仓4小时")
+    _ok("thesis invalid waits 4h, then exits before 2.20% and leaves steep trends")
 
 
 def test_structure_swing_exit() -> None:

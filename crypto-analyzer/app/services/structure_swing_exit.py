@@ -6,8 +6,9 @@ alone never banks a small green. If a qualified peak is given back, lock the
 remainder.
 
 Before the 2.20% profit-lock zone, a position also leaves when its own entry
-thesis is dead on closed bars. A steep but still-valid slope is not an exit.
-Losers still have the -200U cap and liquidation behind that.
+thesis is dead on closed bars. That check waits 4 hours: the bars that justified
+the entry cannot close the same position a minute later. A steep but still-valid
+slope is not an exit. Profit locks, the -200U cap, and liquidation do not wait.
 """
 from __future__ import annotations
 
@@ -17,6 +18,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.services.entry_timing import compute_structure_exit
 
 STRUCTURE_MIN_AGE_MIN = 20
+# 进场理由失效至少拿满 4 小时。刚用来开仓的已收盘 K 线不能马上把同一笔单判死。
+THESIS_INVALID_MIN_HOLD_HOURS = 4.0
 # Do not bank 0.4–0.8% crumbs (≈20U on 1000U×5x) while losers still run to SL.
 STRUCTURE_MIN_PEAK_PCT = 1.80
 # 移动止盈：价格至少走出 5 个点才启动。5 倍杠杆下这是保证金 25%。
@@ -225,19 +228,23 @@ def thesis_invalid_decision(
     rows_1h: Optional[List[Dict[str, Any]]] = None,
     rows_15m: Optional[List[Dict[str, Any]]] = None,
     now=None,
+    age_s: float = 0.0,
 ) -> Tuple[str, Optional[str]]:
     """Whether a structure position should leave before the 2.20% lock zone.
 
-    Returns ``("hold", None)`` when the entry reason is still alive, or the
-    peak is already in the profit-lock zone. ``("unknown", None)`` when the
-    closed-bar series is too short to judge — the candle backup may run.
-    ``("exit", reason)`` when the reason that opened the trade is gone.
+    Returns ``("hold", None)`` when the entry reason is still alive, the
+    position is younger than 4 hours, or the peak is already in the
+    profit-lock zone. ``("unknown", None)`` when the closed-bar series is too
+    short to judge — the candle backup may run. ``("exit", reason)`` when the
+    reason that opened the trade is gone and the position has been held 4 hours.
 
     An 8h slope steeper than 15% is an entry refusal, not an exit. A long
     that is still climbing stays. A short that is still falling stays.
     """
     peak = _f(peak_pct)
     if peak * 100.0 + 1e-9 >= STRUCTURE_GIVEBACK_PEAK_PCT:
+        return "hold", None
+    if _f(age_s) + 1e-9 < THESIS_INVALID_MIN_HOLD_HOURS * 3600.0:
         return "hold", None
     name = playbook_name({"playbook": playbook}, playbook)
     side_u = (side or "").upper()

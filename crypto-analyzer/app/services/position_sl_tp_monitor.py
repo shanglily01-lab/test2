@@ -618,13 +618,14 @@ class PositionSLTPMonitor:
                         self._do_close(pid, symbol, side, cap_reason, price, now)
                         continue
                     thesis_state, thesis_reason = self._check_thesis_invalid(
-                        pid, pos, symbol, side, new_peak, now,
+                        pid, pos, symbol, side, new_peak, now, age_s,
                     )
                     if thesis_state == "exit" and thesis_reason:
                         self._sync_peak_to_db(pid, new_peak * 100)
                         logger.info(
                             f"[thesis invalid] pid={pid} {symbol} {side} "
                             f"reason={thesis_reason} price={price:.6f} "
+                            f"age_h={age_s / 3600:.2f} "
                             f"peak={new_peak * 100:.2f}% pnl_pct={pnl_pct * 100:.2f}%"
                         )
                         self._cooldown[pid] = now + self._cooldown_seconds
@@ -929,7 +930,12 @@ class PositionSLTPMonitor:
         side: str,
         peak_pct: float,
         now: float,
+        age_s: float = 0.0,
     ) -> Tuple[str, Optional[str]]:
+        from app.services.structure_swing_exit import THESIS_INVALID_MIN_HOLD_HOURS
+
+        if float(age_s or 0) + 1e-9 < THESIS_INVALID_MIN_HOLD_HOURS * 3600.0:
+            return "hold", None
         cached = self._thesis_cache.get(pid)
         if cached and (now - cached[0]) < 20.0:
             return cached[1], cached[2]
@@ -950,6 +956,7 @@ class PositionSLTPMonitor:
                 peak_pct,
                 rows_1h=load_1h_rows(symbol),
                 rows_15m=load_15m_rows(symbol),
+                age_s=age_s,
             )
         except Exception as e:
             logger.debug(f"[thesis invalid] {symbol} 判定失败: {e}")
