@@ -8,7 +8,10 @@ remainder.
 Before the 2.20% profit-lock zone, a position also leaves when its own entry
 thesis is dead on closed bars. That check waits 4 hours: the bars that justified
 the entry cannot close the same position a minute later. A steep but still-valid
-slope is not an exit. Profit locks, the -200U cap, and liquidation do not wait.
+slope is not an exit. A losing position does not wait for that thesis check:
+after 2 hours, three closed 5m candles against the side close it, and at 4 hours
+any remaining loss closes. Profit locks, the -200U crash cap, and liquidation
+do not wait.
 """
 from __future__ import annotations
 

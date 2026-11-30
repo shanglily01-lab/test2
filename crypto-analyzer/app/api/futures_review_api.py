@@ -127,6 +127,7 @@ def parse_close_reason(notes: str) -> tuple:
         "thesis_invalid", "structure_loss_cap", "structure_sell_high",
         "structure_cover_low", "structure_profit_keep", "structure_profit_to_loss",
         "structure_missed_take", "structure_trail",
+        "loss_4h_still_red", "loss_2h_5m_yin", "loss_2h_5m_against",
         "loss_15m_yin", "loss_5m_yin", "loss_15m_against", "loss_5m_against",
     ):
         return code, explained

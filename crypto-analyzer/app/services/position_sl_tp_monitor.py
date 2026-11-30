@@ -604,7 +604,10 @@ class PositionSLTPMonitor:
                 except (TypeError, ValueError):
                     u_pnl = 0.0
                 if _uses_structure_swing(src):
-                    from app.services.bull_swing_policy import structure_loss_cap_reason
+                    from app.services.bull_swing_policy import (
+                        loss_still_red_reason,
+                        structure_loss_cap_reason,
+                    )
                     cap_reason = structure_loss_cap_reason(u_pnl)
                     if cap_reason:
                         self._sync_peak_to_db(pid, new_peak * 100)
@@ -616,6 +619,34 @@ class PositionSLTPMonitor:
                         self._cooldown[pid] = now + self._cooldown_seconds
                         self._peak_pnl_map.pop(pid, None)
                         self._do_close(pid, symbol, side, cap_reason, price, now)
+                        continue
+                    if u_pnl < 0 and age_s >= 2 * 3600:
+                        yin_reason = self._check_losing_yin_stop(
+                            pid, symbol, side, u_pnl, age_s, now,
+                        )
+                        if yin_reason:
+                            self._sync_peak_to_db(pid, new_peak * 100)
+                            logger.info(
+                                f"[loss 5m stop] pid={pid} {symbol} {side} "
+                                f"reason={yin_reason} price={price:.6f} "
+                                f"pnl_usd={u_pnl:.1f} age_h={age_s / 3600:.2f}"
+                            )
+                            self._cooldown[pid] = now + self._cooldown_seconds
+                            self._peak_pnl_map.pop(pid, None)
+                            self._yin_stop_cache.pop(pid, None)
+                            self._do_close(pid, symbol, side, yin_reason, price, now)
+                            continue
+                    red_reason = loss_still_red_reason(u_pnl, age_s)
+                    if red_reason:
+                        self._sync_peak_to_db(pid, new_peak * 100)
+                        logger.info(
+                            f"[loss 4h] pid={pid} {symbol} {side} "
+                            f"reason={red_reason} price={price:.6f} "
+                            f"pnl_usd={u_pnl:.1f} age_h={age_s / 3600:.2f}"
+                        )
+                        self._cooldown[pid] = now + self._cooldown_seconds
+                        self._peak_pnl_map.pop(pid, None)
+                        self._do_close(pid, symbol, side, red_reason, price, now)
                         continue
                     thesis_state, thesis_reason = self._check_thesis_invalid(
                         pid, pos, symbol, side, new_peak, now, age_s,
@@ -633,22 +664,6 @@ class PositionSLTPMonitor:
                         self._thesis_cache.pop(pid, None)
                         self._do_close(pid, symbol, side, thesis_reason, price, now)
                         continue
-                    if thesis_state == "unknown" and u_pnl < 0 and age_s >= 8 * 3600:
-                        yin_reason = self._check_losing_yin_stop(
-                            pid, symbol, side, u_pnl, age_s, now,
-                        )
-                        if yin_reason:
-                            self._sync_peak_to_db(pid, new_peak * 100)
-                            logger.info(
-                                f"[loss yin stop] pid={pid} {symbol} {side} "
-                                f"reason={yin_reason} price={price:.6f} "
-                                f"pnl_usd={u_pnl:.1f} age_h={age_s / 3600:.2f}"
-                            )
-                            self._cooldown[pid] = now + self._cooldown_seconds
-                            self._peak_pnl_map.pop(pid, None)
-                            self._yin_stop_cache.pop(pid, None)
-                            self._do_close(pid, symbol, side, yin_reason, price, now)
-                            continue
                 if _is_brain_usd and not _skip_hard_stop(src, side):
                     from app.services.brain_config import BRAIN_ADVERSE_5M_MIN_LOSS_USD
                     from app.services.brain_trail_exit import check_brain_max_loss_usd
@@ -978,12 +993,11 @@ class PositionSLTPMonitor:
             return cached[1]
         try:
             from app.services.bull_swing_policy import losing_long_candle_stop_reason
-            from app.services.structure_swing_exit import load_15m_rows, load_5m_rows
+            from app.services.structure_swing_exit import load_5m_rows
 
-            rows_15m = load_15m_rows(symbol) if age_s >= 8 * 3600 else []
-            rows_5m = load_5m_rows(symbol) if age_s >= 12 * 3600 else []
+            rows_5m = load_5m_rows(symbol) if age_s >= 2 * 3600 else []
             reason = losing_long_candle_stop_reason(
-                side, unrealized_usd, age_s, rows_15m, rows_5m,
+                side, unrealized_usd, age_s, None, rows_5m,
             )
         except Exception as e:
             logger.debug(f"[loss yin stop] {symbol} 判定失败: {e}")

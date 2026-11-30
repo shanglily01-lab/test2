@@ -53,6 +53,7 @@ def test_imports_and_config() -> None:
         auto_open_allowed,
         auto_short_blocked,
         skip_hard_stop,
+        loss_still_red_reason,
         losing_long_candle_stop_reason,
         structure_loss_cap_reason,
     )
@@ -88,30 +89,26 @@ def test_imports_and_config() -> None:
     end_5 = clock - timedelta(minutes=5)
     yin15 = _yin(3, 15, end_15)
     yin5 = _yin(3, 5, end_5)
-    assert losing_long_candle_stop_reason("LONG", -10, 7.9 * 3600, yin15, yin5, clock) is None
-    assert losing_long_candle_stop_reason("LONG", 1, 9 * 3600, yin15, yin5, clock) is None
-    assert losing_long_candle_stop_reason("SHORT", -10, 9 * 3600, yin15, yin5, clock) is None
-    yang15 = _yin(3, 15, end_15, close_px=11.0)
+    assert loss_still_red_reason(-10, 3.9 * 3600) is None
+    assert loss_still_red_reason(5, 6 * 3600) is None
+    assert loss_still_red_reason(-12, 4 * 3600) == "loss_4h_still_red:-12"
+    yang5 = _yin(3, 5, end_5, close_px=11.0)
+    assert losing_long_candle_stop_reason("LONG", -10, 1.9 * 3600, yin15, yin5, clock) is None
+    assert losing_long_candle_stop_reason("LONG", 1, 3 * 3600, [], yin5, clock) is None
+    assert losing_long_candle_stop_reason("SHORT", -10, 3 * 3600, [], yin5, clock) is None
     assert losing_long_candle_stop_reason(
-        "SHORT", -10, 8 * 3600, yang15, [], clock,
-    ) == "loss_15m_against:3"
+        "SHORT", -10, 2 * 3600, [], yang5, clock,
+    ) == "loss_2h_5m_against:3"
+    assert losing_long_candle_stop_reason("LONG", -10, 2 * 3600, yin15, [], clock) is None
     assert losing_long_candle_stop_reason(
-        "SHORT", -10, 12 * 3600, [], _yin(3, 5, end_5, close_px=11.0), clock,
-    ) == "loss_5m_against:3"
-    assert losing_long_candle_stop_reason("LONG", -10, 8 * 3600, yin15, [], clock) == "loss_15m_yin:3"
-    assert losing_long_candle_stop_reason(
-        "LONG", -10, 8 * 3600, _yin(4, 15, end_15), [], clock,
-    ) == "loss_15m_yin:4"
-    assert losing_long_candle_stop_reason(
-        "LONG", -10, 8 * 3600, _yin(2, 15, end_15), yin5, clock,
+        "LONG", -10, 2 * 3600, [], _yin(2, 5, end_5), clock,
     ) is None
-    doji = _yin(3, 15, end_15)
+    doji = _yin(3, 5, end_5)
     doji[-1]["close"] = 10.0
-    assert losing_long_candle_stop_reason("LONG", -10, 9 * 3600, doji, [], clock) is None
-    forming = _yin(3, 15, clock)
-    assert losing_long_candle_stop_reason("LONG", -10, 9 * 3600, forming, [], clock) is None
-    assert losing_long_candle_stop_reason("LONG", -10, 11 * 3600, [], yin5, clock) is None
-    assert losing_long_candle_stop_reason("LONG", -10, 12 * 3600, [], yin5, clock) == "loss_5m_yin:3"
+    assert losing_long_candle_stop_reason("LONG", -10, 3 * 3600, [], doji, clock) is None
+    forming = _yin(3, 5, clock)
+    assert losing_long_candle_stop_reason("LONG", -10, 3 * 3600, [], forming, clock) is None
+    assert losing_long_candle_stop_reason("LONG", -10, 2 * 3600, [], yin5, clock) == "loss_2h_5m_yin:3"
     assert skip_hard_stop("brain_swing", "LONG")
     assert skip_hard_stop("deepseek_predict", "LONG")
     assert skip_hard_stop("brain_swing", "SHORT")
@@ -556,8 +553,10 @@ def test_brain_risk_params() -> None:
         _fail("monitor 未接入结构仓亏损上限")
     if "losing_long_candle_stop_reason" not in mon2:
         _fail("monitor 未接入亏损阴线止损")
-    if "thesis_invalid_decision" not in mon2 or 'thesis_state == "unknown"' not in mon2:
-        _fail("monitor 未把阴线降成进场理由未知时的后备")
+    if "thesis_invalid_decision" not in mon2 or "loss_still_red_reason" not in mon2:
+        _fail("monitor 未接入 4 小时仍亏平仓或进场理由失效")
+    if 'thesis_state == "unknown"' in mon2:
+        _fail("5 分钟反向 K 线不得再等进场理由未知")
     if "close_spot_mirror_for_futures" not in mon2:
         _fail("monitor 未在 thesis_invalid 时平现货镜像")
     if "_skip_hard_stop" not in mon2 or "load_1h_rows" not in mon2:
@@ -1853,6 +1852,9 @@ def test_thesis_invalid_exit() -> None:
     assert cn.startswith("进场理由失效：A1"), cn
     assert "转跌" in cn
     assert explain_close_reason("structure_loss_cap:-200") == "浮亏达到200U，平仓"
+    assert explain_close_reason("loss_4h_still_red:-30") == "持仓超过4小时仍亏损，平仓"
+    assert explain_close_reason("loss_2h_5m_yin:3") == "开仓满2小时，5分钟已收盘连续3根阴线"
+    assert explain_close_reason("loss_2h_5m_against:3") == "开仓满2小时，5分钟已收盘连续3根阳线"
     assert explain_close_reason("structure_profit_keep:peak=3%") == "峰值超过2.20%后回撤1.20个点，锁定利润"
     assert explain_close_reason(cn) == cn
 

@@ -13,6 +13,9 @@ _THESIS_DETAIL = {
 _PREFIX_CN = (
     ("thesis_invalid:", None),
     ("structure_loss_cap", "浮亏达到200U，平仓"),
+    ("loss_4h_still_red", "持仓超过4小时仍亏损，平仓"),
+    ("loss_2h_5m_yin", "开仓满2小时，5分钟已收盘连续3根阴线"),
+    ("loss_2h_5m_against", "开仓满2小时，5分钟已收盘连续3根阳线"),
     ("loss_15m_yin", "亏损满8小时，15分钟已收盘连续3根阴线"),
     ("loss_5m_yin", "亏损满12小时，5分钟已收盘连续3根阴线"),
     ("loss_15m_against", "亏损满8小时，15分钟已收盘连续3根阳线"),
@@ -28,6 +31,9 @@ _PREFIX_CN = (
 _CN_CODES = (
     ("进场理由失效", "thesis_invalid"),
     ("浮亏达到200U", "structure_loss_cap"),
+    ("持仓超过4小时仍亏损", "loss_4h_still_red"),
+    ("开仓满2小时，5分钟已收盘连续3根阴线", "loss_2h_5m_yin"),
+    ("开仓满2小时，5分钟已收盘连续3根阳线", "loss_2h_5m_against"),
     ("亏损满8小时，15分钟已收盘连续3根阴线", "loss_15m_yin"),
     ("亏损满12小时，5分钟已收盘连续3根阴线", "loss_5m_yin"),
     ("亏损满8小时，15分钟已收盘连续3根阳线", "loss_15m_against"),

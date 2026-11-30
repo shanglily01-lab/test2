@@ -11,13 +11,13 @@ from typing import Any, Optional, Sequence, Tuple
 
 BULL_LONG_ONLY_REASON = "bull_long_only_blocks_short"
 BULL_A1_ONLY_PREFIX = "bull_a1_only"
-# 大脑 + 破位合计。同一币只留 1 槽，全书最多 12 笔，浮亏到 -200U 就平。
+# 大脑 + 破位合计。同一币只留 1 槽，全书最多 12 笔。
+# 亏损：满 2 小时看已收盘 5m 连续 3 根反向；满 4 小时仍亏就平。-200U 只封急跌。
 STRUCTURE_BOOK_CAP = 12
 STRUCTURE_SYMBOL_CAP = 1
 STRUCTURE_MAX_LOSS_USD = 200.0
-# 亏损单：满 8h 看已收盘 15m 连续阴线；满 12h 再看已收盘 5m 连续阴线。
-LOSS_YIN_15M_MIN_HOURS = 8.0
-LOSS_YIN_5M_MIN_HOURS = 12.0
+LOSS_5M_MIN_HOURS = 2.0
+LOSS_STILL_RED_HOURS = 4.0
 LOSS_YIN_STREAK = 3
 
 _AUTO_EXACT = frozenset({
@@ -194,6 +194,18 @@ def _trailing_true(flags: Sequence[bool]) -> int:
     return streak
 
 
+def loss_still_red_reason(unrealized_usd: float, age_s: float) -> Optional[str]:
+    """亏损单持仓满 4 小时仍亏，直接平。盈利单不走。"""
+    try:
+        pnl = float(unrealized_usd)
+        age_h = float(age_s) / 3600.0
+    except (TypeError, ValueError):
+        return None
+    if pnl < 0 and age_h + 1e-9 >= LOSS_STILL_RED_HOURS:
+        return f"loss_4h_still_red:{pnl:.0f}"
+    return None
+
+
 def losing_long_candle_stop_reason(
     side: str,
     unrealized_usd: float,
@@ -202,11 +214,12 @@ def losing_long_candle_stop_reason(
     rows_5m: Optional[Sequence[Any]] = None,
     now: Optional[datetime] = None,
 ) -> Optional[str]:
-    """K 线不够、进场理由算不出来时的后备。
+    """亏损单开仓满 2 小时：最近已收盘 5m 连续 3 根对持仓不利则平。
 
-    亏损单满 8h：已收盘 15m 连续 3 根对持仓不利（多看阴线，空看阳线）。
-    否则满 12h：已收盘 5m 连续 3 根。盈利单不走。进场理由还在时不要调用。
+    做多看阴线（收盘 < 开盘），做空看阳线（收盘 > 开盘）。
+    未收盘的一根不算。盈利单不走。15m 不再参与。
     """
+    _ = rows_15m
     side_u = str(side or "").upper()
     if side_u not in ("LONG", "SHORT"):
         return None
@@ -215,21 +228,15 @@ def losing_long_candle_stop_reason(
         age_h = float(age_s) / 3600.0
     except (TypeError, ValueError):
         return None
-    if pnl >= 0 or age_h < LOSS_YIN_15M_MIN_HOURS:
+    if pnl >= 0 or age_h + 1e-9 < LOSS_5M_MIN_HOURS:
         return None
     clock = now or datetime.utcnow()
     if clock.tzinfo is not None:
         clock = clock.astimezone(timezone.utc).replace(tzinfo=None)
-    tag15 = "loss_15m_against" if side_u == "SHORT" else "loss_15m_yin"
-    tag5 = "loss_5m_against" if side_u == "SHORT" else "loss_5m_yin"
-    n15 = _trailing_true(_closed_against_flags(rows_15m, 15 * 60, clock, side_u))
-    if n15 >= LOSS_YIN_STREAK:
-        return f"{tag15}:{n15}"
-    if age_h < LOSS_YIN_5M_MIN_HOURS:
-        return None
+    tag = "loss_2h_5m_against" if side_u == "SHORT" else "loss_2h_5m_yin"
     n5 = _trailing_true(_closed_against_flags(rows_5m, 5 * 60, clock, side_u))
     if n5 >= LOSS_YIN_STREAK:
-        return f"{tag5}:{n5}"
+        return f"{tag}:{n5}"
     return None
 
 
