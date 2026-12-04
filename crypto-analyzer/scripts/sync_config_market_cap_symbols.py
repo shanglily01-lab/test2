@@ -168,7 +168,14 @@ def main() -> int:
     tickers, source = fetch_ranked_tickers()
     print(f"市值源 {source}: {len(tickers)} tickers")
 
+    from app.services.securities_filter import us_equity_symbols
+
     symbols = match_coingecko_to_binance(tickers, perps, limit=args.limit)
+    seen = set(symbols)
+    for stock in us_equity_symbols():
+        if stock not in seen:
+            symbols.append(stock)
+            seen.add(stock)
     print(f"映射到永续: {len(symbols)} / 目标 {args.limit}")
     if len(symbols) < min(100, args.limit):
         raise RuntimeError(f"映射过少: {len(symbols)}")

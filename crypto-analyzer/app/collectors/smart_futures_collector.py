@@ -373,7 +373,7 @@ class SmartFuturesCollector:
                 s['symbol']
                 for s in symbols_raw
                 if s.get('status') == 'TRADING'
-                and s.get('contractType') == 'PERPETUAL'
+                and s.get('contractType') in ('PERPETUAL', 'TRADIFI_PERPETUAL')
             }
             cls._active_symbols_cache[market_type] = (active, _t.time())
             logger.info(f"[symbols 同步] 币安 {market_type} active 列表: {len(active)} 个 (缓存 1h)")

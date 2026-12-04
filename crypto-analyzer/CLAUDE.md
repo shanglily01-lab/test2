@@ -44,7 +44,7 @@
 - **K 线采集分工 (2026-06-12)**: **5m/15m 仅 WS** (`ws_kline_collector_service` / `crypto-ws-kline`)；`fast_collector` **30 分钟轮询**，REST **只补 1h/4h/1d**（禁止 REST 拉 5m/15m，与 WS 重复会触发 Binance IP ban -1003）。封禁状态见 `logs/binance_ban_state.json` + `app/utils/binance_rate_guard.py`。
 - **Kline volume 精度 (2026-06-15)**: 生产库 `kline_data.volume` 与 `taker_buy_base_volume` 已升级为 `DECIMAL(28,8)`，模型必须保持一致。原因是 DOGS/NEIRO 等低价高供应合约 base volume 会超过 `DECIMAL(20,8)` 的 12 位整数上限。
 - **持仓时间 UTC (2026-06-13)**: `futures_positions.open_time` / 限价开仓成交须用 **`utc_now_naive()`**（`app/utils/position_time.py`）。历史行若 `open_time` 比 `close_time` 晚约 8h（CST/UTC 混存），成交记录持仓时长会显示 `--`；API 用 `calc_holding_minutes(..., created_at=)` 回退到 `created_at`/`fill_time` 对齐。
-- **config.yaml 交易对**: 市值前 **300** 的 Binance `PERPETUAL`+`TRADING`（`sync_config_market_cap_symbols.py`）；**不含** `TRADIFI_PERPETUAL`；`securities_filter.py` 另拦股票/大宗 base。超级大脑扫 300，破位扫前 100。
+- **config.yaml 交易对**: 市值前 **300** 的 Binance `PERPETUAL`+`TRADING`（`sync_config_market_cap_symbols.py`），再加全部美股 `TRADIFI_PERPETUAL`（`EQUITY`，固定 L0）。大宗、外汇、港股/韩股/A股/台股仍由 `securities_filter.py` 排除。超级大脑扫 300+美股，破位扫前 100+美股。
 
 ### 2026-06-15 DB 配置事故复盘
 

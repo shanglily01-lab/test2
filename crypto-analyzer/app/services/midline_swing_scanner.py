@@ -472,10 +472,13 @@ def load_midline_universe(conn) -> List[str]:
 
     symbols = load_midline_universe_from_cap(conn)
     if symbols:
+        from app.services.securities_filter import is_us_equity
         from app.services.trading_gates import load_l0_l1_scan_symbols
         allow = load_l0_l1_scan_symbols(conn)
         kept = [s for s in symbols if futures_symbol_clean(s) in allow]
-        return kept[:MIDLINE_MARKET_CAP_LIMIT]
+        crypto = [s for s in kept if not is_us_equity(s)]
+        stocks = [s for s in kept if is_us_equity(s)]
+        return crypto[:MIDLINE_MARKET_CAP_LIMIT] + stocks
 
     logger.warning("[breakout scanner] ranked cap pool empty, fallback to config yaml")
     from app.services.trading_gates import load_l0_l1_scan_symbols

@@ -9,7 +9,7 @@ from typing import Iterable, List, Sequence, Set
 
 from loguru import logger
 
-from app.services.securities_filter import is_security
+from app.services.securities_filter import is_security, is_us_equity, us_equity_symbols
 from app.utils.futures_symbol import futures_symbol_clean, futures_symbol_rating_canonical
 
 BRAIN_MARKET_CAP_LIMIT = 300
@@ -36,7 +36,7 @@ def _forbidden_clean(conn=None) -> Set[str]:
 
 
 def load_ranked_usdt_symbols(limit: int, conn=None) -> List[str]:
-    """config.yaml 市值序，去掉证券/L2+/锁定，截取前 limit 个。"""
+    """config.yaml 市值序，去掉证券/L2+/锁定，截取前 limit 个，再附上全部美股永续。"""
     ranked = load_config_yaml_symbols_ranked()
     banned = _forbidden_clean(conn)
     out: List[str] = []
@@ -48,12 +48,19 @@ def load_ranked_usdt_symbols(limit: int, conn=None) -> List[str]:
             or clean in seen
             or clean in banned
             or is_security(sym)
+            or is_us_equity(sym)
         ):
             continue
         seen.add(clean)
         out.append(sym)
         if len(out) >= max(1, int(limit)):
             break
+    for sym in us_equity_symbols():
+        clean = futures_symbol_clean(sym)
+        if not clean or clean in seen or clean in banned:
+            continue
+        seen.add(clean)
+        out.append(sym)
     return out
 
 

@@ -154,7 +154,11 @@ def _apply_rating(symbol_stats: list, opt: OptimizationConfig):
             results["skipped_locked"] += 1
             continue
 
-        new_level, reason = compute_rating_level(pnl, wr, trades)
+        from app.services.securities_filter import is_us_equity
+        if is_us_equity(symbol):
+            new_level, reason = 0, "美股白名单"
+        else:
+            new_level, reason = compute_rating_level(pnl, wr, trades)
 
         old_level = cur["rating_level"] if cur else 0
 
