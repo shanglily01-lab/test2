@@ -195,7 +195,10 @@ def _clean_stale_ratings(cursor, active_symbols: set):
                 continue
             if int(r.get("rating_locked") or 0) == 1:
                 continue
-            if int(r.get("rating_level") or -1) in (0, 1):
+            # rating_level 0 is falsy. `0 or -1` becomes -1 and used to delete
+            # every fresh L0 row, including the US-equity whitelist.
+            level = r.get("rating_level")
+            if level is not None and int(level) in (0, 1):
                 continue
             reason = (r.get("level_change_reason") or "")
             total_trades = int(r.get("total_trades") or 0)
