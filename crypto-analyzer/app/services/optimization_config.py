@@ -511,6 +511,11 @@ class OptimizationConfig:
         cursor = conn.cursor()
         canon = futures_symbol_rating_canonical(symbol)
         clean = futures_symbol_clean(symbol)
+        from app.services.securities_filter import is_us_equity
+        if is_us_equity(canon):
+            new_level = 0
+            reason = "美股白名单"
+            rating_locked = False
 
         try:
             cursor.execute(f"""

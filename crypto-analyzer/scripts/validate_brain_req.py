@@ -47,7 +47,6 @@ def test_imports_and_config() -> None:
     assert TRADEABLE_PLAYBOOKS == frozenset({"A1", "A2", "B2", "B3", "C1", "C3", "C4"})
     assert BULL_OPEN_PLAYBOOKS == TRADEABLE_PLAYBOOKS
     from app.services.bull_swing_policy import (
-        STRUCTURE_BOOK_CAP,
         STRUCTURE_MAX_LOSS_USD,
         STRUCTURE_SYMBOL_CAP,
         auto_open_allowed,
@@ -67,7 +66,12 @@ def test_imports_and_config() -> None:
     assert auto_open_allowed("midline_short", "SHORT", "A2")[0]
     assert not auto_open_allowed("brain_swing", "LONG", "B1")[0]
     assert not auto_open_allowed("brain_swing", "FLAT", "A1")[0]
-    assert STRUCTURE_BOOK_CAP == 12 and STRUCTURE_SYMBOL_CAP == 1
+    assert STRUCTURE_SYMBOL_CAP == 1
+    import inspect
+    from app.services.trading_gates import structure_capacity_allowed
+    cap_src = inspect.getsource(structure_capacity_allowed)
+    assert "STRUCTURE_BOOK_CAP" not in cap_src
+    assert "structure_book_cap" not in cap_src
     assert STRUCTURE_MAX_LOSS_USD == 200.0
     assert structure_loss_cap_reason(-199.9) is None
     assert structure_loss_cap_reason(-200.0)

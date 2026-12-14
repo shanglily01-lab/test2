@@ -1,7 +1,7 @@
 # 超级大脑量化交易系统 — 业务逻辑需求文档（权威版）
 
-**版本**: v4.5.94
-**日期**: 2026-12-13
+**版本**: v4.5.95
+**日期**: 2026-12-14
 **状态**: **生产逻辑唯一权威来源**（代码与本文冲突时，以本文为准改代码；改代码必须同步本文）  
 > **Telegram（§2.1）**：所有 TG 文案英文。  
 > **现行开单（§7.0）**：自动策略按剧本开 **多和空**（A1/C3 多，A2/B2/B3/C1/C4 空）。大盘偏多或偏空、48h 粗方向都不再否决。各剧本仍要自己的结构、edge、确认和入场时机。BRAIN 确认后**市价**。DeepSeek 探索/预测已下线。自选按用户方向。用户开关 `allow_long` / `allow_short` 仍有效，策略代码不写这两个开关。历史版本叠在 §16，不要用文首旧条覆盖 §7.0。  
@@ -53,7 +53,7 @@
 | **INV-05** | DB 配置：`get_db_config()` 裸 dict 传入 `DatabaseService` 必须 normalize，**禁止**静默 fallback `root@localhost` | 生产 1045 |
 | **INV-06** | 5m/15m **仅 WS** 采集；fast_collector REST **仅** 1h/4h/1d | Binance IP ban |
 | **INV-07** | `futures_positions.open_time` / 限价成交时间用 **UTC naive**（`utc_now_naive()`） | 持仓时长错乱 |
-| **INV-08** | 自动策略（BRAIN/破位）按剧本开多和开空，**不再用大盘多空或 48h 粗方向否决**。可开：多 A1/C3，空 A2/B2/B3/C1/C4。每个剧本仍要自己的结构确认和入场时机。同一币 1 槽，两路合计最多 12 笔。15m RSI 只作开仓时机。用户 `allow_long` / `allow_short` 仍是硬开关。自选手动单不受剧本表限制。不写 `allow_long` / `allow_short`（INV-04） | 市场方向锁死整本账 / 同一币叠仓 |
+| **INV-08** | 自动策略（BRAIN/破位）按剧本开多和开空，**不再用大盘多空或 48h 粗方向否决**。可开：多 A1/C3，空 A2/B2/B3/C1/C4。每个剧本仍要自己的结构确认和入场时机。同一币 1 槽，不按全书笔数封顶。15m RSI 只作开仓时机。用户 `allow_long` / `allow_short` 仍是硬开关。自选手动单不受剧本表限制。不写 `allow_long` / `allow_short`（INV-04） | 市场方向锁死整本账 / 同一币叠仓 |
 | **INV-09** | **REQ-BRAIN**：无自有 Playbook `LONG/SHORT` + 分向胜率门 → 不得开仓；BRAIN **跳过开仓顾问**；**禁止**机械抄 DeepSeek 自动开仓作为主权主路径 | 负期望灌水 |
 | **INV-10** | **REQ-BRAIN**：Big4 疲软（动量弱且相对成交量很低、量价波动很小）→ 不得开仓 | 宏观逆势亏损 |
 | **INV-11** | **REQ-BRAIN**：影线>实体×2 仍计插针。BRAIN / 破位 **A1 回调确认后市价开仓**（不再挂限价）。其它限价单超时必须取消，禁止超时转市价 | 回调后再挂限价错过抬起 |
@@ -401,7 +401,7 @@ GPT、战术、反转、smart_trader 不是主权开仓主路径。若仍产出�
 | **INV-BRAIN-01** | 无自有分析 `side∈{LONG,SHORT}` 不得开仓 |
 | **INV-BRAIN-02** | 近 **7 日**、同规则、信号后 **4h**「方向对就算赢」的实现胜率 `win_prob` 默认 **&lt; 55%** → 不得开仓。**A1 例外（v4.5.78）**：已确认且带 `1h_trend_high_pullback` 时软底 **45%**；仅当反方向高出 ≥10pp 才硬拒 |
 | **INV-BRAIN-03** | Big4 **疲软**（动量弱，且相对成交量很低 → 量价波动很小）→ 不得开仓；须有足够量价波动（门槛用近 7 日数据标定） |
-| **INV-BRAIN-04** | **开仓**：自有 Playbook 主判通过后直接开仓（**跳过开仓顾问**）。全书最多 12 笔，同一币 1 槽。**平仓**：DeepSeek 持仓顾问复核并落库（**sell 不执行**）；盈利 1h 冲高回落；亏损满 2 小时看 5m 三根反向 K 线，满 4 小时仍亏即平；急跌 **-200U**（§7.3.16） |
+| **INV-BRAIN-04** | **开仓**：自有 Playbook 主判通过后直接开仓（**跳过开仓顾问**）。同一币 1 槽，不按全书笔数封顶。**平仓**：DeepSeek 持仓顾问复核并落库（**sell 不执行**）；盈利 1h 冲高回落；亏损满 2 小时看 5m 三根反向 K 线，满 4 小时仍亏即平；急跌 **-200U**（§7.3.16） |
 | **INV-BRAIN-05** | **平仓**：不以大脑战略翻转为主路径；持仓顾问只复核不执行；亏损按 2 小时 5m 反向 K 线和 4 小时仍亏平，急跌 **-200U** 封顶，其后才是强平；盈利为 **1h 结构高点 / 锁利**（不因 D1/翻转把小浮盈平掉） |
 | **INV-BRAIN-06** | 单根 K **影线长度 &gt; 实体长度 × 2** 仍计为有效插针。BRAIN **A1 回调确认后市价开仓**（`BRAIN_USE_MARKET_ENTRY=True`）。不再因插针把入场改成限价。其它来源的限价超时必须取消（禁止转市价） |
 | **INV-BRAIN-07** | **旧 DeepSeek 探索/预测自动开仓**：目标为全面暂停；**当前对照期暂缓**——与 `brain_swing` **并行开仓**，便于胜率/PnL 对比；对照结束后再强制关并停调度 |
@@ -1066,7 +1066,7 @@ IP 封禁：`binance_rate_guard` + `logs/binance_ban_state.json`；封禁时 RES
 
 | 等级 | 条件概要 | 模拟 | 实盘 |
 |------|----------|------|------|
-| L0 白名单 | 盈利≥300U 且 胜率≥40%，**或** 盈利≥100U 且 胜率≥45%。币安美股永续（`TRADIFI_PERPETUAL` 且 `EQUITY`）固定 L0，不按盈亏降级。没有成交记录的 L0 也保留，评级清理不得删除 | 可 | 可（须 L0） |
+| L0 白名单 | 盈利≥300U 且 胜率≥40%，**或** 盈利≥100U 且 胜率≥45%。币安美股永续（`TRADIFI_PERPETUAL` 且 `EQUITY`）固定 L0：不按盈亏降级，不锁定，评级清理不删除，每次评级写回都强制 L0。缺行由评级任务补上 | 可 | 可（须 L0） |
 | L1 | 盈利>50U 或 胜率>46%（非 L0）；市值前 120 非白名单也记入 L1 | 可 | 禁止 |
 | L2 | -100<盈利<0 或 胜率>44% | **禁止** | 禁止 |
 | L3 | 盈利<-100U 且 胜率<44% | **禁止** | 禁止 |
@@ -1103,7 +1103,7 @@ TOP50：`top_performing_symbols` 表；模拟开仓参考，**非**实盘开仓�
 | REQ-MIDLINE | `market_cap_universe.py`, `midline_swing_config.py`, `midline_swing_scanner.py`, `entry_timing.py`, `midline_hold_exit.py`, `midline_explore_worker.py`, `midline_swing_api.py`, 破位策略页 JS/模板, `strategy_display_names.py`, `scheduler.py`, `position_sl_tp_monitor.py`, `trading_gates.py`, 开仓/持仓顾问路由 |
 | **REQ-BRAIN** | `brain_config` / `brain_strategy_orchestrator`（市值前 300）/ `market_cap_universe.py`；`paper_limit_entry` + executor expire；`trading_gates.LIVE_SYNC_SOURCES`；`smart_exit_optimizer` 排除；`validate_brain_req.py`；权威 §7.3；操作对照 `docs/BRAIN_AND_BREAKOUT_OPERATOR_ZH.md` |
 | **REQ-BRAIN-v2** | Playbook 识别 + 信号打标 + `brain_opportunities` 落库 + 分向胜率 + 评估报表；§7.3.10–7.3.15（**首版已落地**） |
-| **REQ-BRAIN-HOLD / REQ-BRAIN-RISK** | 多空剧本都可开（A1/C3 多，A2/B2/B3/C1/C4 空）；大盘多空与 48h 粗方向不再否决；同一币 1 槽、全书最多 12 笔；A1 胜率软底 45%；盈利 1h 冲高回落（高点须是本仓到过的）+ 中段回撤 1.20 个点锁利；亏损满 2 小时看 5m 连续 3 根反向已收盘 K 线，满 4 小时仍亏即平；不因持仓时长把小浮盈平掉；急跌 **-200U**；顾问 suggest-only；§7.3（**v4.5.92**） |
+| **REQ-BRAIN-HOLD / REQ-BRAIN-RISK** | 多空剧本都可开（A1/C3 多，A2/B2/B3/C1/C4 空）；大盘多空与 48h 粗方向不再否决；同一币 1 槽、不按全书笔数封顶；A1 胜率软底 45%；盈利 1h 冲高回落（高点须是本仓到过的）+ 中段回撤 1.20 个点锁利；亏损满 2 小时看 5m 连续 3 根反向已收盘 K 线，满 4 小时仍亏即平；不因持仓时长把小浮盈平掉；急跌 **-200U**；顾问 suggest-only；§7.3（**v4.5.92**） |
 | REQ-ST | `smart_trader_service.py` |
 | **REQ-SPOT** | `spot_paper_mirror.py`；`spot_live_sync.py`；`spot_trader_service.py`；`fill_paper_limit_order` 钩子；`validate_spot_paper.py`；权威 §7.4 |
 | **REQ-WATCHLIST** | `watchlist_config.py` · `watchlist_store.py` · `watchlist_orders.py` · `watchlist_api.py` · `watchlist_page.js`（浏览器直连币安合约 WS + 3s 无 tick 则 `/api/watchlist/prices` 1s 补价）· `/watchlist`；`LIVE_SYNC_SOURCES` 含 `manual_watchlist`；权威 §7.5 |
@@ -1117,6 +1117,7 @@ TOP50：`top_performing_symbols` 表；模拟开仓参考，**非**实盘开仓�
 
 | 日期 | 版本 | 变更 |
 |------|------|------|
+| 2026-12-14 | **v4.5.95** | **取消全书 12 笔封顶，美股白名单写死**：大脑和破位不再因持仓笔数拒绝开仓，同一币仍只留 1 槽。美股永续在评级写入、清理、下架改级时都保持 L0 且不锁定；每轮评级把缺的行补上。需求文档: docs/REQUIREMENTS_LOGIC_ZH.md §7.3 §13 已同步 |
 | 2026-12-13 | **v4.5.94** | **美股白名单被评级清理删掉**：`_clean_stale_ratings` 把 `rating_level or -1` 用在 0 上，0 被当成空，于是没有成交记录的 L0 在每轮评级时被删除。美股因此在写入后约一小时退出 L0+L1 扫描池，大脑不再看它们。0 级改为按「有值且是 0 或 1」保留，并重新写入美股 L0。需求文档: docs/REQUIREMENTS_LOGIC_ZH.md §13 已同步 |
 | 2026-12-04 | **v4.5.93** | **美股永续进白名单**：币安在交易的 208 个美股 `TRADIFI_PERPETUAL`（`underlyingType=EQUITY`）写入 `config.yaml`，大脑在市值前 300 之外、破位在前 100 之外都扫描它们。评级固定 L0，模拟和实盘都可开。大宗、外汇、港股/韩股/A股/台股仍排除。采集器把 `TRADIFI_PERPETUAL` 视为在交易合约，否则 K 线订不上。需求文档: docs/REQUIREMENTS_LOGIC_ZH.md §7.3 §13 已同步 |
 | 2026-11-30 | **v4.5.92** | **亏单提前下车**：不再让普通亏损扛到 -200U。开仓满 2 小时后，已收盘 5m 连续 3 根对持仓不利就平（多阴线，空阳线）。持仓满 4 小时仍亏损就平。盈利单不走这两条，1h 冲高回落和 2.20%/1.20 锁利不变。-200U 只留作急跌封顶。旧的 8h/12h 阴线后备关闭。需求文档: docs/REQUIREMENTS_LOGIC_ZH.md INV-12 §7.3 已同步 |

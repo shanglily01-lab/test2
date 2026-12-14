@@ -188,9 +188,13 @@ def _clean_stale_ratings(cursor, active_symbols: set):
             FROM trading_symbol_rating
             """
         )
+        from app.services.securities_filter import is_us_equity
+
         stale = []
         for r in cursor.fetchall():
             sym = r["symbol"]
+            if is_us_equity(sym):
+                continue
             if sym in active_symbols:
                 continue
             if int(r.get("rating_locked") or 0) == 1:
@@ -214,6 +218,32 @@ def _clean_stale_ratings(cursor, active_symbols: set):
             logger.info(f"[评级清理] 移除 {len(stale)} 个无有效平仓记录的旧评级: {', '.join(stale[:10])}{'...' if len(stale) > 10 else ''}")
     except Exception as e:
         logger.warning(f"[评级清理] 出错(不影响主流程): {e}")
+
+
+def _pin_us_equity_whitelist(cursor) -> int:
+    """美股永续固定 L0。缺行补上，已有行只改回等级，不动成交统计。"""
+    from app.services.securities_filter import us_equity_symbols
+
+    n = 0
+    for sym in us_equity_symbols():
+        cursor.execute(
+            """
+            INSERT INTO trading_symbol_rating (
+                symbol, rating_level, margin_multiplier, score_bonus,
+                total_trades, level_change_reason, rating_locked, level_changed_at
+            ) VALUES (%s, 0, 1, 0, 0, %s, 0, NOW())
+            ON DUPLICATE KEY UPDATE
+                rating_level = 0,
+                margin_multiplier = 1,
+                score_bonus = 0,
+                rating_locked = 0,
+                level_change_reason = VALUES(level_change_reason),
+                level_changed_at = NOW()
+            """,
+            (sym, "美股白名单"),
+        )
+        n += 1
+    return n
 
 
 # ── 主入口 ────────────────────────────────────────────────
@@ -252,6 +282,8 @@ def update_top_performing_symbols(
         logger.info("统计所有交易对历史表现...")
         rating_stats = _fetch_all_symbol_stats(cursor, account_id, MIN_TRADES_RATING)
         if not rating_stats:
+            pinned = _pin_us_equity_whitelist(cursor)
+            logger.info(f"[评级] 美股白名单固定 L0：{pinned} 个")
             logger.warning("没有找到已平仓交易对")
             return "skipped_empty"
 
@@ -352,6 +384,8 @@ def update_top_performing_symbols(
                 futures_symbol_rating_canonical(r["symbol"]) for r in rating_stats
             }
             _clean_stale_ratings(cursor, processed_symbols)
+            pinned = _pin_us_equity_whitelist(cursor)
+            logger.info(f"[评级] 美股白名单固定 L0：{pinned} 个")
 
         cursor.close()
         return "ok"

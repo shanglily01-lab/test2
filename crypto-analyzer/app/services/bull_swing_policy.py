@@ -11,9 +11,8 @@ from typing import Any, Optional, Sequence, Tuple
 
 BULL_LONG_ONLY_REASON = "bull_long_only_blocks_short"
 BULL_A1_ONLY_PREFIX = "bull_a1_only"
-# 大脑 + 破位合计。同一币只留 1 槽，全书最多 12 笔。
+# 大脑 + 破位合计。同一币只留 1 槽，不按全书笔数封顶。
 # 亏损：满 2 小时看已收盘 5m 连续 3 根反向；满 4 小时仍亏就平。-200U 只封急跌。
-STRUCTURE_BOOK_CAP = 12
 STRUCTURE_SYMBOL_CAP = 1
 STRUCTURE_MAX_LOSS_USD = 200.0
 LOSS_5M_MIN_HOURS = 2.0
