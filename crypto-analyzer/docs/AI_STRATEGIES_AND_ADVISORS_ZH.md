@@ -1,27 +1,26 @@
 ﻿# AI 策略与顾问 — 完整说明（中文）
 
-> 文档版本：2026-10-13 · 与 [`REQUIREMENTS_LOGIC_ZH.md`](./REQUIREMENTS_LOGIC_ZH.md) **v4.5.63** 对齐  
-> **给人看的对照**：[`BRAIN_AND_BREAKOUT_OPERATOR_ZH.md`](./BRAIN_AND_BREAKOUT_OPERATOR_ZH.md)  
+> 文档版本：2026-12-15 · 与 [`REQUIREMENTS_LOGIC_ZH.md`](./REQUIREMENTS_LOGIC_ZH.md) **v4.5.100** 对齐  
+> **现行说明**：[`BRAIN_AND_BREAKOUT_OPERATOR_ZH.md`](./BRAIN_AND_BREAKOUT_OPERATOR_ZH.md)  
 > **合约自选 §7.5**：`/watchlist` 手动限价/市价；限价可撤；价格优先浏览器直连币安合约 WS，3s 无 tick 则服务端 1s 补价；`manual_watchlist` 随实盘总开关仅 L0，成交瞬间同步。  
-> **REQ-BRAIN §7.3**：超级大脑主权层（**首版已落地**；**对照期** DeepSeek 自动开仓暂保留）— 自有分析主判；DeepSeek 亦作探索/预测对照。  
-> **破位 §7.2**：已落地模拟+实盘（`midline_long/short`，市值前 100）。  
-> **现货镜像 §7.4**：模拟跟 BRAIN A1 + DeepSeek LONG，仅 L0；实盘由 `spot_live_enabled` 控制。  
-> **实盘同步 / 闸门 / 15m 定方向 / 限价偏移 / BRAIN**：以 REQUIREMENTS 为准；本文侧重 AI/破位细节。
+> **REQ-BRAIN §7.3**：大脑只开 B3 滞涨空、C1 破位空。DeepSeek 探索/预测已下线，持仓顾问保留。  
+> **破位 §7.2**：只开 C3 突破当根多（`midline_long`，市值前 100）。空单暂停。  
+> **现货镜像 §7.4**：规则仍只跟 BRAIN A1。A1 停开后不再产生新的现货镜像。  
+> **实盘同步 / 闸门 / 出场**：以 REQUIREMENTS 为准。
 
 ## 1. 总览
 
 **主路径（v4.5.100）**：只留三条。大脑 B3 滞涨空、C1 破位空；破位 C3 突破当根多。A1/A2/B2/C4 与大脑回踩多停开。B3/C1 有结构信号就开，不再用 55% 胜率池。同一币 1 槽、两路合计最多 60 笔、同币冷却 12h。盈利 1h 冲高回落，峰值到 4.00% 才回撤 1.80 个点锁利。亏损满 2 小时看已收盘 5m 连续 3 根反向 K 线，满 8 小时仍亏即平；方向不对满 1 小时平。追高 C3、追空 C1 满 2 小时后行情企稳先平；急跌 **-200U** 封顶。  
 **并行**：破位 `midline_long` 只做 C3 突破当根多，`midline_short` 不再开仓。DeepSeek 探索/预测已下线。  
-**旧路径**：Gemini 交易已下线；DeepSeek 探索/预测自动开仓 **对照期暂保留**（与 BRAIN 并行对比；INV-BRAIN-07 暂缓）。
+**旧路径**：Gemini 交易已下线。DeepSeek 探索/预测已下线，不再开仓。持仓顾问保留。
 
 系统另保留 DeepSeek/GPT 等 LLM 模块代码供顾问确认与复盘；统一模拟仓 `account_id=2`。
 
 ```text
 crypto-scheduler (app/scheduler.py)
   ├─ data_cache: candidate_pool (6min) → explore_prepared (15min)
-  ├─ REQ-BRAIN brain_swing（每15s×5币轮询市值前300；发现即开；启动+75s）
-  ├─ DeepSeek 探索/预测自动开仓：对照期并行（INV-BRAIN-07 暂缓）
-  ├─ 中线 v2（midline_long/short）— 15min 轮询；多单回调买 / B3/C4 冲高卖；结构点出场（不限时）
+  ├─ REQ-BRAIN brain_swing（每15s×5币；只开 B3 滞涨空、C1 破位空）
+  ├─ 破位 midline_long — 15min；只开 C3 突破当根多。midline_short 暂停
   └─ （战术/情绪等按现网开关）
 
 crypto-scheduler (每 15min)
@@ -37,8 +36,8 @@ crypto-app-main
 | 类别 | 是否 LLM | 典型 source 前缀 | 实盘同步 |
 |------|----------|------------------|----------|
 | **超级大脑 BRAIN** | 量化主判 + DeepSeek 确认 | `brain_swing` | **是**（`live_trading_enabled` + **仅 L0**） |
-| 主探索 | 是 | `deepseek_explore` / `gpt_explore`（gemini 已下线） | **对照期自动开仓保留**；GPT 仅模拟 |
-| 主预测 | 是 | `*_predict` | **对照期 deepseek_predict 自动开仓保留** |
+| 主探索 | 是 | `deepseek_explore` / `gpt_explore`（均已下线，不再调度） | 否 |
+| 主预测 | 是 | `*_predict`（已下线，不再调度） | 否 |
 | 顶空底多 | 是 | `*_reversal` | 否 |
 | 战术四策略 | 是 | `*_pullback` 等 | 否 |
 | **中线做多/做空 v2** | **否（量化）** | `midline_long` / `midline_short` | **是**（`live_trading_enabled` + **仅 L0**） |
@@ -52,11 +51,11 @@ crypto-app-main
 - Big4 疲软（动量弱 + 相对成交量很低 → 量价波动小）→ 不开  
 - 近 7 日×4h **方向对就算赢**，胜率 ≥55% 才开  
 - DeepSeek：开仓**不经**开仓顾问；BRAIN 持仓进入 DeepSeek 持仓顾问复核（**不执行平仓**）  
-- **入场/退出（v4.5.65）**：A1 回调确认后**市价**；按币评估 SL 2.5~4.5%；**结构点出场**（无硬 TP、无到期）；−80U；peak 落库/恢复
-- 插针：影线>实体×2 仍统计；A1 不再因此改限价。其它限价超时必须取消，禁止转市价
-- BRAIN 不经开仓顾问且全面排除 SmartExit；限价触价后、成交前重跑安全闸门  
+- **入场/退出（v4.5.100）**：大脑只开 B3 滞涨空、C1 破位空，确认后市价。破位只开 C3 突破当根多。盈利峰值到 4.00% 才回撤 1.80 个点锁利；亏损满 2 小时看 5m 三根反向 K 线，满 8 小时仍亏即平；方向不对满 1 小时平；急跌 -200U
+- 插针：影线>实体×2 仍统计。其它限价超时必须取消，禁止转市价
+- BRAIN 不经开仓顾问且全面排除 SmartExit
 - **实盘**：`brain_swing` ∈ `LIVE_SYNC_SOURCES`；`live_trading_enabled` 控制开仓同步；**仅 L0**；L1 模拟成交 SKIPPED
-- 旧 DeepSeek 自动开仓：对照期暂保留；结束后 INV-BRAIN-07  
+- DeepSeek 探索/预测已下线（INV-BRAIN-07）。持仓顾问保留  
 - **Web**：`/brain_strategy`；API `/api/brain-swing`（含 `/orders`）  
 
 **BRAIN v2（§7.3.10–7.3.15，首版已落地）**：  

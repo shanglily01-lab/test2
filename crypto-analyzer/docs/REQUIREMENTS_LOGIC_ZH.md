@@ -393,7 +393,7 @@ GPT、战术、反转、smart_trader 不是主权开仓主路径。若仍产出�
 ### 7.3 超级大脑主权层（REQ-BRAIN）【需求已确认 · 首版已落地】
 
 > **目标**：用系统自有采集数据对 **L0 + L1** 做行情与战略判断；DeepSeek **仅为顾问**，不得再作为唯一开仓大脑。  
-> **状态**：需求 v1.0 已确认；**首版代码已落地**；**对照期** DeepSeek 自动开仓暂保留并行对比（INV-BRAIN-07 暂缓）。阈值与 Big4 门槛可按 7 日样本再标定。  
+> **状态**：需求 v1.0 已确认；**首版代码已落地**。现行只开大脑 B3、C1 和破位 C3（§7.0）。DeepSeek 探索/预测已下线（INV-BRAIN-07）。阈值与 Big4 门槛可按 7 日样本再标定。  
 > **与 INV-08**：v4.5.88 起 BRAIN 按剧本开多和开空。大盘偏多或偏空、48h 粗方向不再否决。Big4 疲软仍不开（INV-10）。盈利 1h 冲高回落，峰值要到 4.00% 才按 1.80 个点锁。亏损满 2 小时看 5m 连续 3 根反向 K 线，满 8 小时仍亏即平；方向不对满 1 小时平。急跌 **-200U** 封顶。多空都不设紧止损。
 
 #### 7.3.1 不可变规则（INV-BRAIN）
@@ -401,12 +401,12 @@ GPT、战术、反转、smart_trader 不是主权开仓主路径。若仍产出�
 | ID | 规则 |
 |----|------|
 | **INV-BRAIN-01** | 无自有分析 `side∈{LONG,SHORT}` 不得开仓 |
-| **INV-BRAIN-02** | 近 **7 日**、同规则、信号后 **4h**「方向对就算赢」的实现胜率 `win_prob` 默认 **&lt; 55%** → 不得开仓。**A1 例外（v4.5.78）**：已确认且带 `1h_trend_high_pullback` 时软底 **45%**；仅当反方向高出 ≥10pp 才硬拒 |
+| **INV-BRAIN-02** | 近 **7 日**、同规则、信号后 **4h**「方向对就算赢」的实现胜率 `win_prob` 默认 **&lt; 55%** → 不得开仓。**v4.5.100**：大脑 B3 有滞涨结构、C1 有破位结构时跳过这道 55% 门。A1 的 45% 软底已取消 |
 | **INV-BRAIN-03** | Big4 **疲软**（动量弱，且相对成交量很低 → 量价波动很小）→ 不得开仓；须有足够量价波动（门槛用近 7 日数据标定） |
 | **INV-BRAIN-04** | **开仓**：自有 Playbook 主判通过后直接开仓（**跳过开仓顾问**）。同一币 1 槽，两路合计最多 60 笔。同一币开仓冷却 12h。快单胜率不到 55% 不开。**平仓**：DeepSeek 持仓顾问复核并落库（**sell 不执行**）；盈利 1h 冲高回落，4.00% 后回撤 1.80 个点才锁；亏损满 2 小时看 5m 三根反向 K 线，满 8 小时仍亏即平；方向不对满 1 小时平；急跌 **-200U**（§7.3.16） |
 | **INV-BRAIN-05** | **平仓**：不以大脑战略翻转为主路径；持仓顾问只复核不执行；亏损按 2 小时 5m 反向 K 线和 8 小时仍亏平，方向不对满 1 小时平，急跌 **-200U** 封顶，其后才是强平；盈利为 **1h 结构高点 / 4% 后锁利**（不因 D1/翻转把小浮盈平掉） |
 | **INV-BRAIN-06** | 单根 K **影线长度 &gt; 实体长度 × 2** 仍计为有效插针。BRAIN **A1 回调确认后市价开仓**（`BRAIN_USE_MARKET_ENTRY=True`）。不再因插针把入场改成限价。其它来源的限价超时必须取消（禁止转市价） |
-| **INV-BRAIN-07** | **旧 DeepSeek 探索/预测自动开仓**：目标为全面暂停；**当前对照期暂缓**——与 `brain_swing` **并行开仓**，便于胜率/PnL 对比；对照结束后再强制关并停调度 |
+| **INV-BRAIN-07** | **旧 DeepSeek 探索/预测自动开仓已下线**，不再调度，不再与 `brain_swing` 并行开仓。持仓顾问保留 |
 
 #### 7.3.2 标的与数据窗口
 
@@ -455,20 +455,20 @@ classify_playbook（全部落库，含不开的标签）
   → 不在可交易剧本（大脑 B3/C1，破位 C3）→ 只打标
   → Big4 疲软 → 不开
   → 大盘多空、48h 粗方向 → 不再否决
-  → 分向胜率门（A1 软底 45%）
+  → B3/C1 有结构信号则跳过 55% 胜率池；没有结构信号仍走 55% 门
   → 该剧本 edge 与 confirmed
   → entry_timing ready
   → gate_simulated_open → brain_skip_advisor
   → 市价成交
   → OPENED = 已进持仓
-  → 成交瞬间决定实盘；现货镜像只跟这笔 A1 多
+  → 成交瞬间决定实盘。现货镜像仍只跟 A1，A1 停开后不再产生新镜像
 ```
 
 Big4 已 LONG 时，日线 `DAILY_BEAR_PROBE` 不得否决已确认的 A1。无 1h 趋势新高的低点反弹不是 A1。
 
 **DeepSeek 角色**：大脑开仓不经开仓顾问。持仓顾问做结构点复核，sell 只落库不执行。亏损不靠紧止损，浮亏 -200U 平仓。
 
-**对照路径**：`deepseek_explore` / `deepseek_predict` 仍可自动开多（限价 + 开仓顾问）。空单不开。Gemini 探索/预测已下线。
+**已下线**：`deepseek_explore` / `deepseek_predict` 不再自动开仓。Gemini 探索/预测已下线。持仓顾问保留。
 
 #### 7.3.5 胜率 55%（验收口径）
 
@@ -520,7 +520,7 @@ Big4 已 LONG 时，日线 `DAILY_BEAR_PROBE` 不得否决已确认的 A1。无 
 | 自有分析引擎 + 战略层 | **主路径**（扫描、多空剧本都可开、市价） |
 | DeepSeek | 大脑开仓**不参与**；持仓顾问只复核落库，**不执行平仓** |
 | `deepseek_explore` / `deepseek_predict` 自动开仓 | **已下线**，不再调度 |
-| 破位 §7.2 | **独立**量化路径，买点与大脑相同，不并入 BRAIN 开仓函数 |
+| 破位 §7.2 | **独立**量化路径，只开 C3 突破当根多，不并入 BRAIN 开仓函数 |
 | 亏损出口 | 满 **2 小时**后已收盘 5m 连续 3 根反向 K 线平；满 **8 小时**仍亏平。追高 C3、追空 C1 满 **2 小时**后行情企稳先平。急跌 **-200U**。峰值未到 4.00% 且持仓满 1 小时、没被亏单规则平掉时，进场理由失效才 `thesis_invalid`（INV-12） |
 
 #### 7.3.9 实现路径（已落地）
@@ -535,11 +535,11 @@ Big4 已 LONG 时，日线 `DAILY_BEAR_PROBE` 不得否决已确认的 A1。无 
 | Playbook | `app/services/brain_playbook.py`（A/B/C/D 识别 + 信号字典） |
 | 机会落库 | `app/services/brain_opportunity_store.py`（`brain_scan_rounds` / `brain_opportunities`，启动时 CREATE IF NOT EXISTS） |
 | 分向胜率 | `app/services/brain_winrate.py`（`win_prob_long`/`win_prob_short` + 相对差≥5pp） |
-| 调度 | `app/scheduler.py`：BRAIN **每15秒** `run_brain_tick`；**对照期**仍调度 DeepSeek 探索/预测 |
+| 调度 | `app/scheduler.py`：BRAIN **每15秒** `run_brain_tick`。DeepSeek 探索/预测不再调度 |
 | 开仓闸门 | `paper_open_gate.py`：`is_brain_source` → **`brain_skip_advisor`** |
 | 入场 | `BRAIN_USE_MARKET_ENTRY=True`：A1 回调确认后市价；成交瞬间实盘同步 |
 | 持仓退出 | `structure_swing_exit`（1h 冲高回落 / 4% 后锁利）；亏损 2 小时 5m 三根反向、8 小时仍亏、方向不对满 1 小时；急跌 **-200U**（INV-12）；DeepSeek 持仓顾问只复核；排除 SmartExit |
-| 旧路径（对照） | DeepSeek 探索/预测开仓**暂保留** |
+| 旧路径 | DeepSeek 探索/预测开仓**已下线** |
 | Web / API | `/brain_strategy`；`/api/brain-swing` |
 | 回归 | `scripts/validate_brain_req.py` |
 
@@ -951,10 +951,10 @@ Big4 已 LONG 时，日线 `DAILY_BEAR_PROBE` 不得否决已确认的 A1。无 
 
 ## 8. AI 主探索 / 主预测（REQ-AI-EP）
 
-> **与 REQ-BRAIN**：BRAIN 为主判路径；**对照期** DeepSeek 探索/预测仍可自动开仓做对比（INV-BRAIN-07 暂缓）。对照结束后应全面暂停，不得再以「DeepSeek 独自扫池开仓」为主路径。
+> **与 REQ-BRAIN**：BRAIN 为主判路径。DeepSeek 探索/预测已下线（INV-BRAIN-07），不再扫池开仓。持仓顾问保留。
 
 **Prompt**: `ai_explore_prompt.py` / `ai_predict_prompt.py`（中文生产）  
-**Worker**: `explore_worker_impl.py`（经 `explore_worker_common`；旧 `gemini_explore_worker` 为壳）、`deepseek_*_explore_worker.py`、`deepseek_predictor.py`（Gemini 交易已下线；DeepSeek 自动开仓对照期保留）
+**Worker**: `explore_worker_impl.py`（经 `explore_worker_common`；旧 `gemini_explore_worker` 为壳）、`deepseek_*_explore_worker.py`、`deepseek_predictor.py`（Gemini 与 DeepSeek 自动开仓均已下线，不再调度）
 
 ### 8.1 调度
 
@@ -1284,4 +1284,4 @@ TOP50：`top_performing_symbols` 表；模拟开仓参考，**非**实盘开仓�
 - [ ] fill_time > 5min 的 NULL → SKIPPED  
 - [ ] 改动 scheduler 后只 restart `crypto-scheduler` 一次  
 - [ ] 改动 main/PaperSync 后 restart `crypto-app-main`  
-- [~] **REQ-BRAIN**：BRAIN 开仓链已落地；**对照期** DeepSeek 自动开仓暂保留；对照结束后执行 INV-BRAIN-07 全面暂停  
+- [x] **REQ-BRAIN**：BRAIN 开仓链已落地。现行只开 B3、C1、破位 C3。DeepSeek 探索/预测已按 INV-BRAIN-07 下线  
