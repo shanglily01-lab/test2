@@ -73,18 +73,12 @@ BRAIN_MIN_EDGE_SCORE_SHORT = 0.90
 # A/B 须 15m 结构确认（confirmed）；C 族仍可未确认过门（样本少，靠 edge）
 BRAIN_REQUIRE_CONFIRMED_PREFIXES = ("A", "B")
 
-# Playbook v1（§7.3.11）
-# v4.5.17: C1 破位当根跟风；A2/B2 精准确认后开仓。
-TRADEABLE_PLAYBOOKS = frozenset({
-    "A1",
-    "A2",
-    "B2",
-    "B3",
-    "C1",
-    "C3",
-    "C4",
-})
-# v4.5.88：可交易剧本多空都开。市场偏多或偏空不再单独否决。
+# v4.5.100：只留账本上赚到钱的三条。
+# 大脑：B3 滞涨空、C1 破位当根空。破位：C3 突破当根多。
+# A1/A2/B2/C4 与大脑回踩多不再开。
+BRAIN_OPEN_PLAYBOOKS = frozenset({"B3", "C1"})
+MIDLINE_OPEN_PLAYBOOKS = frozenset({"C3"})
+TRADEABLE_PLAYBOOKS = BRAIN_OPEN_PLAYBOOKS | MIDLINE_OPEN_PLAYBOOKS
 BULL_OPEN_PLAYBOOKS = TRADEABLE_PLAYBOOKS
 PILOT_SHORT_PLAYBOOKS = frozenset({"A2", "B2", "C1"})
 PLAYBOOK_MIN_EDGE_SCORE = {
@@ -138,7 +132,8 @@ BRAIN_ENABLED_KEY = "brain_swing_enabled"
 # 轮询扫描（市值前 300）：每批 5 个、间隔 15 秒，发现机会立即下单
 BRAIN_TICK_BATCH_SIZE = 5
 BRAIN_TICK_INTERVAL_SECONDS = 15
-BRAIN_SYMBOL_OPEN_COOLDOWN_MINUTES = 240
+# 同一币开过就歇 12 小时，避免同一段行情里来回刷单。
+BRAIN_SYMBOL_OPEN_COOLDOWN_MINUTES = 720
 BRAIN_TICK_MAX_OPENS = 1  # 单批最多开 1 笔
 BRAIN_CLOSE_CHECK_EVERY_TICKS = 20  # ~5min 做一次 thesis 平仓检查
 BRAIN_POOL_REFRESH_EVERY_TICKS = 40  # ~10min 刷新市值前 300 池

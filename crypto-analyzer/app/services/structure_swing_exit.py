@@ -5,13 +5,12 @@ reached. A swing high from before the pullback entry is not a sell, and time
 alone never banks a small green. If a qualified peak is given back, lock the
 remainder.
 
-Before the 2.20% profit-lock zone, a position also leaves when its own entry
-thesis is dead on closed bars. That check waits 4 hours: the bars that justified
-the entry cannot close the same position a minute later. A steep but still-valid
-slope is not an exit. A losing position does not wait for that thesis check:
-after 2 hours, three closed 5m candles against the side close it, and at 4 hours
-any remaining loss closes. Profit locks, the -200U crash cap, and liquidation
-do not wait.
+A small green is not a take-profit. The mid lock waits until the move has
+reached 4%. Before that, the position leaves when its entry thesis is dead on
+closed bars. That check waits 1 hour so the same bars that opened the trade
+cannot close it a minute later. A steep but still-valid slope is not an exit.
+A losing position can also leave after 2 hours of adverse 5m candles, or after
+8 hours still red. Profit locks, the -200U crash cap, and liquidation do not wait.
 """
 from __future__ import annotations
 
@@ -21,8 +20,9 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.services.entry_timing import compute_structure_exit
 
 STRUCTURE_MIN_AGE_MIN = 20
-# 进场理由失效至少拿满 4 小时。刚用来开仓的已收盘 K 线不能马上把同一笔单判死。
-THESIS_INVALID_MIN_HOLD_HOURS = 4.0
+# 进场理由失效至少拿满 1 小时。刚用来开仓的已收盘 K 线不能马上把同一笔单判死。
+# 满 1 小时后，方向和趋势已经不对就走，不等到 4 小时。
+THESIS_INVALID_MIN_HOLD_HOURS = 1.0
 # Do not bank 0.4–0.8% crumbs (≈20U on 1000U×5x) while losers still run to SL.
 STRUCTURE_MIN_PEAK_PCT = 1.80
 # 移动止盈：价格至少走出 5 个点才启动。5 倍杠杆下这是保证金 25%。
@@ -34,16 +34,22 @@ STRUCTURE_TRAIL_MIN_KEEP_PCT = 0.80
 STRUCTURE_BULL_TRAIL_ACTIVATE_PCT = 5.00
 STRUCTURE_BULL_TRAIL_PULLBACK_PCT = 0.80
 STRUCTURE_BULL_TRAIL_MIN_KEEP_PCT = 1.20
-STRUCTURE_GIVEBACK_PEAK_PCT = 2.20
+STRUCTURE_GIVEBACK_PEAK_PCT = 4.00
 STRUCTURE_GIVEBACK_NOW_PCT = 0.15
-# 2.20%–5%：从峰值回撤 1.20 个点就锁。禁止 3% 赢家一路吐到 +0.15%。
+# 4%–5%：从峰值回撤 1.80 个点才锁。2%–3% 的浮盈继续拿，等趋势自己走完。
 # 已走出 5% 的仍走 trail，不走这条。
-STRUCTURE_KEEP_PULLBACK_PCT = 1.20
+STRUCTURE_KEEP_PULLBACK_PCT = 1.80
 # The 1h extreme only counts if this position's best price got this close to it.
 # A1 buys 1.20%–8% under the prior high; that old high is not a missed sell.
 STRUCTURE_OWN_EXTREME_SLACK_PCT = 1.50
 # C1/C3/B2 enter at the break; "already off the low/high" is normal noise.
 STRUCTURE_FOLLOW_PLAYBOOKS = frozenset({"C1", "C3", "B2"})
+# 追高 C3、追空 C1。满 2 小时后最近 8 根已收盘 15m 横住就先平。
+CHASE_STALL_MIN_HOURS = 2.0
+CHASE_STALL_BARS = 8
+CHASE_STALL_EXTEND_PCT = 0.20
+CHASE_STALL_NET_PCT = 0.50
+_CHASE_STALL_SIDES = {("C3", "LONG"), ("C1", "SHORT")}
 _KLINE_LIMIT = 48
 _KLINE_TTL_S = 20.0
 _kline_cache: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
@@ -233,13 +239,13 @@ def thesis_invalid_decision(
     now=None,
     age_s: float = 0.0,
 ) -> Tuple[str, Optional[str]]:
-    """Whether a structure position should leave before the 2.20% lock zone.
+    """Whether a structure position should leave before the 4% lock zone.
 
     Returns ``("hold", None)`` when the entry reason is still alive, the
-    position is younger than 4 hours, or the peak is already in the
+    position is younger than 1 hour, or the peak is already in the
     profit-lock zone. ``("unknown", None)`` when the closed-bar series is too
     short to judge — the candle backup may run. ``("exit", reason)`` when the
-    reason that opened the trade is gone and the position has been held 4 hours.
+    reason that opened the trade is gone and the position has been held 1 hour.
 
     An 8h slope steeper than 15% is an entry refusal, not an exit. A long
     that is still climbing stays. A short that is still falling stays.
@@ -275,6 +281,55 @@ def thesis_invalid_decision(
     if not why:
         return "hold", None
     return "exit", f"thesis_invalid:{name}:{why or code}"
+
+
+def chase_stall_reason(
+    playbook: str,
+    side: str,
+    rows_15m: Optional[List[Dict[str, Any]]] = None,
+    *,
+    age_s: float = 0.0,
+    now=None,
+) -> Optional[str]:
+    """Close a chase entry once the move has gone flat.
+
+    Only C3 longs (chase the high) and C1 shorts (chase the breakdown).
+    After 2 hours, the last 8 closed 15m bars must neither extend the chase
+    nor still travel more than 0.50% in that direction. Pullback and
+    exhaustion entries are left to the other exits.
+    """
+    if _f(age_s) + 1e-9 < CHASE_STALL_MIN_HOURS * 3600.0:
+        return None
+    name = playbook_name({"playbook": playbook}, playbook)
+    side_u = (side or "").upper()
+    if (name, side_u) not in _CHASE_STALL_SIDES:
+        return None
+    closed = closed_bars(rows_15m, 15 * 60, now)
+    if len(closed) < CHASE_STALL_BARS:
+        return None
+    window = closed[-CHASE_STALL_BARS:]
+    older, newer = window[:4], window[4:]
+    older_high = max(_bar_px(row, "high_price", "high") for row in older)
+    newer_high = max(_bar_px(row, "high_price", "high") for row in newer)
+    older_low = min(_bar_px(row, "low_price", "low") for row in older)
+    newer_low = min(_bar_px(row, "low_price", "low") for row in newer)
+    first_close = _bar_px(window[0], "close_price", "close")
+    last_close = _bar_px(window[-1], "close_price", "close")
+    if min(older_high, newer_high, older_low, newer_low, first_close, last_close) <= 0:
+        return None
+    net_pct = (last_close - first_close) / first_close * 100.0
+    extend = CHASE_STALL_EXTEND_PCT / 100.0
+    if side_u == "LONG":
+        if newer_high > older_high * (1.0 + extend):
+            return None
+        if net_pct > CHASE_STALL_NET_PCT or net_pct < -CHASE_STALL_NET_PCT:
+            return None
+    else:
+        if newer_low < older_low * (1.0 - extend):
+            return None
+        if net_pct < -CHASE_STALL_NET_PCT or net_pct > CHASE_STALL_NET_PCT:
+            return None
+    return f"chase_stalled:{name}"
 
 
 def position_reached_structure_extreme(

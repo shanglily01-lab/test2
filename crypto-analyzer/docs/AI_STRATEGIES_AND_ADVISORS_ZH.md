@@ -10,8 +10,8 @@
 
 ## 1. 总览
 
-**主路径（v4.5.92）**：REQ-BRAIN — 多空剧本都开（多 A1/C3，空 A2/B2/B3/C1/C4）。大盘偏多或偏空、48h 粗方向不再否决。同一币 1 槽、不按全书笔数封顶。盈利 1h 冲高回落。亏损满 2 小时看已收盘 5m 连续 3 根反向 K 线，满 4 小时仍亏即平；急跌 **-200U** 封顶。  
-**并行**：破位 `midline_long` / `midline_short` 走同一组剧本。DeepSeek 探索/预测已下线。  
+**主路径（v4.5.100）**：只留三条。大脑 B3 滞涨空、C1 破位空；破位 C3 突破当根多。A1/A2/B2/C4 与大脑回踩多停开。B3/C1 有结构信号就开，不再用 55% 胜率池。同一币 1 槽、两路合计最多 60 笔、同币冷却 12h。盈利 1h 冲高回落，峰值到 4.00% 才回撤 1.80 个点锁利。亏损满 2 小时看已收盘 5m 连续 3 根反向 K 线，满 8 小时仍亏即平；方向不对满 1 小时平。追高 C3、追空 C1 满 2 小时后行情企稳先平；急跌 **-200U** 封顶。  
+**并行**：破位 `midline_long` 只做 C3 突破当根多，`midline_short` 不再开仓。DeepSeek 探索/预测已下线。  
 **旧路径**：Gemini 交易已下线；DeepSeek 探索/预测自动开仓 **对照期暂保留**（与 BRAIN 并行对比；INV-BRAIN-07 暂缓）。
 
 系统另保留 DeepSeek/GPT 等 LLM 模块代码供顾问确认与复盘；统一模拟仓 `account_id=2`。
@@ -28,7 +28,7 @@ crypto-scheduler (每 15min)
   └─ DeepSeek 持仓顾问 tick（每仓 15min；浮盈转亏 urgent；**含** midline_* 与 brain_*）
 
 crypto-app-main
-  └─ position_sl_tp_monitor (1s)：大脑/破位无紧止损；盈利 1h 冲高回落 / trail；亏损满 2 小时看 5m 三根反向 K 线，满 4 小时仍亏即平；急跌 -200U 封顶；保证金亏满 100% 仍强平
+  └─ position_sl_tp_monitor (1s)：大脑/破位无紧止损；盈利 1h 冲高回落 / 4% 后锁利 / 5% trail；亏损满 2 小时看 5m 三根反向 K 线，满 8 小时仍亏即平；方向不对满 1 小时平；急跌 -200U 封顶；保证金亏满 100% 仍强平
 
 任意模拟开仓
   └─ paper_open_gate.gate_simulated_open()
@@ -270,7 +270,7 @@ A/B 对照仍可用 `*_en()` 与 `scripts/benchmark_*_prompt_lang.py`。
 
 ### 6.5.1 职责
 
-`config.yaml` 市值前 100，**不调用 LLM 开仓**。与大脑同一组多空剧本（见需求 §7.0）。**跳过**开仓顾问；**纳入** DeepSeek 持仓顾问（**sell 只建议不执行**）。15m RSI 只管何时买。与大脑合计同一币 1 槽，不按全书笔数封顶。退出：无紧止损；盈利 1h 冲高回落；峰值 ≥2.20% 且未到 5% 时回撤 1.20 个点锁利；亏损满 2 小时看已收盘 5m 连续 3 根反向 K 线，满 4 小时仍亏即平；急跌 -200U 封顶。**不参与** SmartExit。
+`config.yaml` 市值前 100，**不调用 LLM 开仓**。只做 C3 突破当根多（见需求 §7.0）。**跳过**开仓顾问；**纳入** DeepSeek 持仓顾问（**sell 只建议不执行**）。15m RSI 只管何时买。与大脑合计同一币 1 槽、最多 60 笔。退出：无紧止损；盈利 1h 冲高回落；峰值 ≥4.00% 且未到 5% 时回撤 1.80 个点锁利；亏损满 2 小时看已收盘 5m 连续 3 根反向 K 线，满 8 小时仍亏即平；方向不对满 1 小时平；追高 C3、追空 C1 满 2 小时后行情企稳先平；急跌 -200U 封顶。**不参与** SmartExit。
 
 旧四路 `gemini/deepseek_midline_*`：**停调度并移除**。
 
@@ -382,7 +382,7 @@ Web：`/gemini-advisor-reviews`（展示三教师记录）
 - **BRAIN / 破位**：`HOLD_ADVISOR_STRUCTURE_JSON_SYSTEM_ZH` — **不限持仓时长**；做多等到合适高点、做空等到合适低点；禁止因小时数/小幅回吐/RSI 超买 sell；注入当前 `compute_structure_exit` 状态；`_temper_structure_swing_hold` 在结构点未到时把 sell 打回 hold  
 - **Big4**：仅辅证，**不得单独触发 sell**；**Big4 偏多时多单禁止仅凭 RSI 超买/高位背离 sell**（`_temper_bull_overbought_sell`）  
 - **亏损分档**（仅探索/预测）：轻微 >-5%、中度 >-12%、严重 ≤-15%；深亏 `hold` 经 `_temper_losing_hold` 统计复核。结构仓跳过 `_temper_profitable_hold` / `_temper_losing_hold`  
-- **程序化锁利**：探索/预测 `ai-trail-tp`（peak≥3% 回撤≥1%）；**BRAIN/破位**结构点优先。1h 冲高回落和错过高低都要求本仓最好价到过该极值 1.50% 以内，入场前的旧高不算卖点。峰值 ≥2.20% 且未到 5% 时，回撤 1.20 个点走 `structure_profit_keep`；落到 ≤+0.15% 才走回吐兜底。持仓时长不再把 +1.50% 小浮盈平掉（取消 `structure_stale_take`）
+- **程序化锁利**：探索/预测 `ai-trail-tp`（peak≥3% 回撤≥1%）；**BRAIN/破位**结构点优先。1h 冲高回落和错过高低都要求本仓最好价到过该极值 1.50% 以内，入场前的旧高不算卖点。峰值 ≥4.00% 且未到 5% 时，回撤 1.80 个点走 `structure_profit_keep`；落到 ≤+0.15% 才走回吐兜底。持仓时长不再把小浮盈平掉（取消 `structure_stale_take`）
 - **DeepSeek soft-sl**：grace 45min；no_follow 须≥60min 且价格亏≈2.2%（匹配 15m×4h 开仓，避免早期闷杀）— **仅探索/预测**
 - **BRAIN/中线**：顾问 **suggest-only**（`advisor_suggest_only`）；sell 不调用 `_close_live_position`
 

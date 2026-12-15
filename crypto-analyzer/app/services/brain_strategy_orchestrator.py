@@ -38,7 +38,7 @@ from app.services.brain_config import (
     FLAT_PLAYBOOKS,
     PLAYBOOK_MARGIN_MULTIPLIER,
     PLAYBOOK_MIN_EDGE_SCORE,
-    TRADEABLE_PLAYBOOKS,
+    BRAIN_OPEN_PLAYBOOKS,
 )
 from app.services.bull_swing_policy import auto_open_allowed
 from app.services.brain_market_analyzer import evaluate_big4_gate, _fetch_klines
@@ -178,50 +178,26 @@ def _fast_event_winprob_allowed(
     win_long: Optional[float],
     win_short: Optional[float],
 ) -> tuple[bool, str]:
-    """Structure A1 / fast events should not be muted by a stale directional pool.
+    """B3 stall shorts and C1 breakdown shorts open on structure, not the 55% pool.
 
-    Auto policy only opens A1 longs. A 7d pool under 55% would otherwise lock
-    the book forever after a losing streak, even when the token just printed a
-    fresh 1h pullback. Soft floor 45%; only hard-veto when the opposite side is
-    clearly better by ≥10pp.
+    The Nov–Dec book made its money on these two shorts even when the 7-day
+    pool was under 55%. A1's 45% floor is retired with A1. Missing the stall
+    or the breakdown signal still falls through to the ordinary 55% gate.
     """
     side_u = (side or "").upper()
     playbook = str(playbook_row.get("playbook") or "")
     signals = set(playbook_row.get("signals") or [])
-    feats = playbook_row.get("features") or {}
-    is_a1_long = (
-        side_u == "LONG"
-        and playbook == "A1"
-        and bool(playbook_row.get("confirmed"))
-        and float(playbook_row.get("edge_score") or 0) >= 0.80
-        and (
-            "1h_trend_high_pullback" in signals
-            or bool(feats.get("trend_high_pullback_1h"))
-        )
-    )
-    is_fast_long = side_u == "LONG" and playbook == "C3" and bool(signals & {"impulse_up", "h1_breakout_up"})
-    is_fast_short = side_u == "SHORT" and (
-        (
-            playbook in {"B3", "C4"}
-            and bool(signals & {
-                "exhaustion_up", "false_break_up", "long_upper_wick",
-                "volume_diverge_bear", "stall_at_high", "15m_stop_new_high",
-            })
-        )
-        or (
-            playbook in {"C1", "B2"}
-            and bool(signals & {"break_support", "impulse_down", "h1_breakdown_down", "crash_spike", "volume_expand_down"})
-        )
-    )
-    if not (is_a1_long or is_fast_long or is_fast_short):
-        return False, "not_fast_event"
-
-    me = win_long if side_u == "LONG" else win_short
-    other = win_short if side_u == "LONG" else win_long
-    tag = "a1_structure" if is_a1_long else "fast_event"
-    if me is not None and me < 0.45 and (other is None or other >= me + 0.10):
-        return False, f"{tag}_winprob_too_bad"
-    return True, f"{tag}_winprob_relaxed"
+    is_b3 = side_u == "SHORT" and playbook == "B3" and bool(signals & {
+        "exhaustion_up", "false_break_up", "long_upper_wick",
+        "volume_diverge_bear", "stall_at_high", "15m_stop_new_high",
+    })
+    is_c1 = side_u == "SHORT" and playbook == "C1" and bool(signals & {
+        "break_support", "impulse_down", "h1_breakdown_down",
+        "crash_spike", "volume_expand_down",
+    })
+    if not (is_b3 or is_c1):
+        return False, "not_structure_book"
+    return True, "structure_winprob_waived"
 
 
 def _build_catalyst(playbook_row: Dict[str, Any], win_long: Optional[float], win_short: Optional[float]) -> str:
@@ -501,7 +477,7 @@ def _analyze_one(
 
     if regime_decision.margin_multiplier <= 0:
         skip_reason = regime_decision.reason
-    elif playbook not in TRADEABLE_PLAYBOOKS or side not in ("LONG", "SHORT"):
+    elif playbook not in BRAIN_OPEN_PLAYBOOKS or side not in ("LONG", "SHORT"):
         skip_reason = f"playbook_{playbook}"
     else:
         auto_ok, auto_why = auto_open_allowed(BRAIN_SOURCE, side, str(playbook))

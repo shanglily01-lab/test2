@@ -11,12 +11,14 @@ from typing import Any, Optional, Sequence, Tuple
 
 BULL_LONG_ONLY_REASON = "bull_long_only_blocks_short"
 BULL_A1_ONLY_PREFIX = "bull_a1_only"
-# 大脑 + 破位合计。同一币只留 1 槽，不按全书笔数封顶。
+# 大脑 + 破位合计。同一币只留 1 槽，两路合计最多 60 笔。
 # 亏损：满 2 小时看已收盘 5m 连续 3 根反向；满 4 小时仍亏就平。-200U 只封急跌。
+STRUCTURE_BOOK_CAP = 60
 STRUCTURE_SYMBOL_CAP = 1
 STRUCTURE_MAX_LOSS_USD = 200.0
 LOSS_5M_MIN_HOURS = 2.0
-LOSS_STILL_RED_HOURS = 4.0
+# 趋势还在的小亏损不在 4 小时被时间砍掉。方向已经错的，1 小时进场理由失效先走。
+LOSS_STILL_RED_HOURS = 8.0
 LOSS_YIN_STREAK = 3
 
 _AUTO_EXACT = frozenset({
@@ -110,9 +112,20 @@ def auto_open_allowed(
     side: str,
     playbook: str = "",
 ) -> Tuple[bool, str]:
+    """Brain opens B3/C1 shorts. Midline opens C3 longs. Other autos are unchanged."""
     side_u = str(side or "").upper()
     if side_u not in ("LONG", "SHORT"):
         return False, "direction_flat"
+    pb = str(playbook or "").strip().upper()
+    src = _src(source)
+    if src.startswith("brain_"):
+        from app.services.brain_config import BRAIN_OPEN_PLAYBOOKS
+        if pb not in BRAIN_OPEN_PLAYBOOKS:
+            return False, f"playbook_not_brain:{pb}"
+    elif src.startswith("midline_"):
+        from app.services.brain_config import MIDLINE_OPEN_PLAYBOOKS
+        if pb not in MIDLINE_OPEN_PLAYBOOKS:
+            return False, f"playbook_not_midline:{pb}"
     if is_structure_auto_source(source):
         return bull_open_playbook_ok(playbook, side)
     return True, ""
@@ -194,14 +207,14 @@ def _trailing_true(flags: Sequence[bool]) -> int:
 
 
 def loss_still_red_reason(unrealized_usd: float, age_s: float) -> Optional[str]:
-    """亏损单持仓满 4 小时仍亏，直接平。盈利单不走。"""
+    """亏损单持仓满 8 小时仍亏，直接平。盈利单不走。方向已错的不等这条。"""
     try:
         pnl = float(unrealized_usd)
         age_h = float(age_s) / 3600.0
     except (TypeError, ValueError):
         return None
     if pnl < 0 and age_h + 1e-9 >= LOSS_STILL_RED_HOURS:
-        return f"loss_4h_still_red:{pnl:.0f}"
+        return f"loss_8h_still_red:{pnl:.0f}"
     return None
 
 
@@ -212,10 +225,13 @@ def losing_long_candle_stop_reason(
     rows_15m: Optional[Sequence[Any]] = None,
     rows_5m: Optional[Sequence[Any]] = None,
     now: Optional[datetime] = None,
+    *,
+    symbol: str = "",
 ) -> Optional[str]:
-    """亏损单开仓满 2 小时：最近已收盘 5m 连续 3 根对持仓不利则平。
+    """亏损单开仓满 2 小时：最近已收盘 5m 对持仓不利则平。
 
-    做多看阴线（收盘 < 开盘），做空看阳线（收盘 > 开盘）。
+    加密货币要连续 3 根。美股 5 分钟实体小、颜色来回翻，连续 3 根很难凑上，
+    最近 3 根里有 2 根反向即可。做多看阴线，做空看阳线。
     未收盘的一根不算。盈利单不走。15m 不再参与。
     """
     _ = rows_15m
@@ -232,8 +248,17 @@ def losing_long_candle_stop_reason(
     clock = now or datetime.utcnow()
     if clock.tzinfo is not None:
         clock = clock.astimezone(timezone.utc).replace(tzinfo=None)
+    flags = _closed_against_flags(rows_5m, 5 * 60, clock, side_u)
+    from app.services.securities_filter import is_us_equity
+    if is_us_equity(symbol or ""):
+        last = flags[-3:]
+        hits = sum(1 for flag in last if flag)
+        if len(last) >= 3 and hits >= 2:
+            tag = "loss_2h_5m_us_against" if side_u == "SHORT" else "loss_2h_5m_us_yin"
+            return f"{tag}:{hits}"
+        return None
     tag = "loss_2h_5m_against" if side_u == "SHORT" else "loss_2h_5m_yin"
-    n5 = _trailing_true(_closed_against_flags(rows_5m, 5 * 60, clock, side_u))
+    n5 = _trailing_true(flags)
     if n5 >= LOSS_YIN_STREAK:
         return f"{tag}:{n5}"
     return None

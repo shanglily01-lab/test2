@@ -13,17 +13,22 @@ _THESIS_DETAIL = {
 _PREFIX_CN = (
     ("thesis_invalid:", None),
     ("structure_loss_cap", "浮亏达到200U，平仓"),
+    ("loss_8h_still_red", "持仓超过8小时仍亏损，平仓"),
     ("loss_4h_still_red", "持仓超过4小时仍亏损，平仓"),
+    ("loss_2h_5m_us_yin", "美股开仓满2小时，最近3根5分钟里有2根阴线"),
+    ("loss_2h_5m_us_against", "美股开仓满2小时，最近3根5分钟里有2根阳线"),
     ("loss_2h_5m_yin", "开仓满2小时，5分钟已收盘连续3根阴线"),
     ("loss_2h_5m_against", "开仓满2小时，5分钟已收盘连续3根阳线"),
+    ("chase_stalled:c3", "追高后满2小时行情企稳，先平仓"),
+    ("chase_stalled:c1", "追空后满2小时行情企稳，先平仓"),
     ("loss_15m_yin", "亏损满8小时，15分钟已收盘连续3根阴线"),
     ("loss_5m_yin", "亏损满12小时，5分钟已收盘连续3根阴线"),
     ("loss_15m_against", "亏损满8小时，15分钟已收盘连续3根阳线"),
     ("loss_5m_against", "亏损满12小时，5分钟已收盘连续3根阳线"),
     ("structure_sell_high", "1小时冲高回落，本仓到过的高点滞涨"),
     ("structure_cover_low", "空单在低点反弹，回补"),
-    ("structure_profit_keep", "峰值超过2.20%后回撤1.20个点，锁定利润"),
-    ("structure_profit_to_loss", "峰值超过2.20%后又跌回成本附近"),
+    ("structure_profit_keep", "峰值超过4.00%后回撤1.80个点，锁定利润"),
+    ("structure_profit_to_loss", "峰值超过4.00%后又跌回成本附近"),
     ("structure_missed_take", "错过结构高低点，利润还在，落袋"),
     ("structure_trail_", "价格走出5%后回撤，移动止盈"),
 )
@@ -31,16 +36,23 @@ _PREFIX_CN = (
 _CN_CODES = (
     ("进场理由失效", "thesis_invalid"),
     ("浮亏达到200U", "structure_loss_cap"),
+    ("持仓超过8小时仍亏损", "loss_8h_still_red"),
     ("持仓超过4小时仍亏损", "loss_4h_still_red"),
     ("开仓满2小时，5分钟已收盘连续3根阴线", "loss_2h_5m_yin"),
     ("开仓满2小时，5分钟已收盘连续3根阳线", "loss_2h_5m_against"),
+    ("美股开仓满2小时，最近3根5分钟里有2根阴线", "loss_2h_5m_us_yin"),
+    ("美股开仓满2小时，最近3根5分钟里有2根阳线", "loss_2h_5m_us_against"),
+    ("追高后满2小时行情企稳", "chase_stalled"),
+    ("追空后满2小时行情企稳", "chase_stalled"),
     ("亏损满8小时，15分钟已收盘连续3根阴线", "loss_15m_yin"),
     ("亏损满12小时，5分钟已收盘连续3根阴线", "loss_5m_yin"),
     ("亏损满8小时，15分钟已收盘连续3根阳线", "loss_15m_against"),
     ("亏损满12小时，5分钟已收盘连续3根阳线", "loss_5m_against"),
     ("1小时冲高回落", "structure_sell_high"),
     ("空单在低点反弹", "structure_cover_low"),
+    ("峰值超过4.00%后回撤", "structure_profit_keep"),
     ("峰值超过2.20%后回撤", "structure_profit_keep"),
+    ("峰值超过4.00%后又跌回", "structure_profit_to_loss"),
     ("峰值超过2.20%后又跌回", "structure_profit_to_loss"),
     ("错过结构高低点", "structure_missed_take"),
     ("价格走出5%后回撤", "structure_trail"),
@@ -80,6 +92,8 @@ def close_reason_code(reason: str) -> str:
         if text.startswith(prefix):
             return code
     low = text.lower()
+    if low.startswith("chase_stalled"):
+        return "chase_stalled"
     if low.startswith("thesis_invalid"):
         return "thesis_invalid"
     for prefix, _chinese in _PREFIX_CN:

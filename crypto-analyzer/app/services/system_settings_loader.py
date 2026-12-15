@@ -155,7 +155,7 @@ def get_sl_tp_pct_points() -> tuple[float, float]:
 
 
 _DEFAULT_MAX_HOLD_HOURS = 4
-_DEFAULT_MAX_POSITIONS = 50
+_DEFAULT_MAX_POSITIONS = 60
 _MIN_HOLD_HOURS = 2
 _MAX_HOLD_HOURS = 8
 

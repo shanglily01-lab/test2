@@ -343,6 +343,7 @@ class PositionSLTPMonitor:
         self._trend_exit_cache: Dict[int, tuple[float, Optional[str]]] = {}
         self._yin_stop_cache: Dict[int, tuple[float, Optional[str]]] = {}
         self._thesis_cache: Dict[int, tuple] = {}
+        self._chase_cache: Dict[int, tuple] = {}
         # disable_sl_tp_hold 开关缓存，避免每秒查 DB
         self._disable_cache: tuple[float, bool] = (0.0, False)
         self._disable_cache_ttl = 10.0
@@ -400,6 +401,7 @@ class PositionSLTPMonitor:
         self._trend_exit_cache = {k: v for k, v in self._trend_exit_cache.items() if k in alive_pids}
         self._yin_stop_cache = {k: v for k, v in self._yin_stop_cache.items() if k in alive_pids}
         self._thesis_cache = {k: v for k, v in self._thesis_cache.items() if k in alive_pids}
+        self._chase_cache = {k: v for k, v in self._chase_cache.items() if k in alive_pids}
 
         now = time.time()
         for pos in positions:
@@ -640,13 +642,28 @@ class PositionSLTPMonitor:
                     if red_reason:
                         self._sync_peak_to_db(pid, new_peak * 100)
                         logger.info(
-                            f"[loss 4h] pid={pid} {symbol} {side} "
+                            f"[loss 8h] pid={pid} {symbol} {side} "
                             f"reason={red_reason} price={price:.6f} "
                             f"pnl_usd={u_pnl:.1f} age_h={age_s / 3600:.2f}"
                         )
                         self._cooldown[pid] = now + self._cooldown_seconds
                         self._peak_pnl_map.pop(pid, None)
                         self._do_close(pid, symbol, side, red_reason, price, now)
+                        continue
+                    chase_reason = self._check_chase_stall(
+                        pid, pos, symbol, side, age_s, now,
+                    )
+                    if chase_reason:
+                        self._sync_peak_to_db(pid, new_peak * 100)
+                        logger.info(
+                            f"[chase stalled] pid={pid} {symbol} {side} "
+                            f"reason={chase_reason} price={price:.6f} "
+                            f"age_h={age_s / 3600:.2f} pnl_pct={pnl_pct * 100:.2f}%"
+                        )
+                        self._cooldown[pid] = now + self._cooldown_seconds
+                        self._peak_pnl_map.pop(pid, None)
+                        self._chase_cache.pop(pid, None)
+                        self._do_close(pid, symbol, side, chase_reason, price, now)
                         continue
                     thesis_state, thesis_reason = self._check_thesis_invalid(
                         pid, pos, symbol, side, new_peak, now, age_s,
@@ -979,6 +996,41 @@ class PositionSLTPMonitor:
         self._thesis_cache[pid] = (now, state, reason)
         return state, reason
 
+    def _check_chase_stall(
+        self,
+        pid: int,
+        pos: Dict[str, Any],
+        symbol: str,
+        side: str,
+        age_s: float,
+        now: float,
+    ) -> Optional[str]:
+        from app.services.structure_swing_exit import CHASE_STALL_MIN_HOURS
+
+        if float(age_s or 0) + 1e-9 < CHASE_STALL_MIN_HOURS * 3600.0:
+            return None
+        cached = self._chase_cache.get(pid)
+        if cached and (now - cached[0]) < 20.0:
+            return cached[1]
+        try:
+            from app.services.structure_swing_exit import (
+                chase_stall_reason,
+                load_15m_rows,
+                playbook_name,
+                playbook_row_from_position,
+            )
+
+            row = playbook_row_from_position(pos)
+            name = playbook_name(row, str(pos.get("entry_signal_type") or ""))
+            reason = chase_stall_reason(
+                name, side, load_15m_rows(symbol), age_s=age_s,
+            )
+        except Exception as e:
+            logger.debug(f"[chase stalled] {symbol} 判定失败: {e}")
+            reason = None
+        self._chase_cache[pid] = (now, reason)
+        return reason
+
     def _check_losing_yin_stop(
         self,
         pid: int,
@@ -997,7 +1049,7 @@ class PositionSLTPMonitor:
 
             rows_5m = load_5m_rows(symbol) if age_s >= 2 * 3600 else []
             reason = losing_long_candle_stop_reason(
-                side, unrealized_usd, age_s, None, rows_5m,
+                side, unrealized_usd, age_s, None, rows_5m, symbol=symbol,
             )
         except Exception as e:
             logger.debug(f"[loss yin stop] {symbol} 判定失败: {e}")

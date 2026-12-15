@@ -33,6 +33,8 @@ def test_imports_and_config() -> None:
         BRAIN_STRATEGIC_CLOSE_ENABLED,
         TRADEABLE_PLAYBOOKS,
         BULL_OPEN_PLAYBOOKS,
+        BRAIN_OPEN_PLAYBOOKS,
+        MIDLINE_OPEN_PLAYBOOKS,
         WIN_PROB_MIN,
         is_brain_source,
         brain_source_sql_exclude,
@@ -44,9 +46,12 @@ def test_imports_and_config() -> None:
     assert BRAIN_STRATEGIC_CLOSE_ENABLED is False
     assert BRAIN_MIN_EDGE_SCORE == 0.75
     assert BRAIN_REQUIRE_CONFIRMED_PREFIXES == ("A", "B")
-    assert TRADEABLE_PLAYBOOKS == frozenset({"A1", "A2", "B2", "B3", "C1", "C3", "C4"})
+    assert BRAIN_OPEN_PLAYBOOKS == frozenset({"B3", "C1"})
+    assert MIDLINE_OPEN_PLAYBOOKS == frozenset({"C3"})
+    assert TRADEABLE_PLAYBOOKS == frozenset({"B3", "C1", "C3"})
     assert BULL_OPEN_PLAYBOOKS == TRADEABLE_PLAYBOOKS
     from app.services.bull_swing_policy import (
+        STRUCTURE_BOOK_CAP,
         STRUCTURE_MAX_LOSS_USD,
         STRUCTURE_SYMBOL_CAP,
         auto_open_allowed,
@@ -60,18 +65,20 @@ def test_imports_and_config() -> None:
     assert not auto_short_blocked("midline_short", "SHORT")[0]
     assert not auto_short_blocked("deepseek_explore", "SHORT")[0]
     assert not auto_short_blocked("manual_watchlist", "SHORT")[0]
-    assert auto_open_allowed("brain_swing", "LONG", "A1")[0]
-    assert auto_open_allowed("brain_swing", "LONG", "C3")[0]
+    assert auto_open_allowed("brain_swing", "SHORT", "B3")[0]
     assert auto_open_allowed("brain_swing", "SHORT", "C1")[0]
-    assert auto_open_allowed("midline_short", "SHORT", "A2")[0]
+    assert not auto_open_allowed("brain_swing", "LONG", "A1")[0]
+    assert not auto_open_allowed("brain_swing", "LONG", "C3")[0]
+    assert auto_open_allowed("midline_long", "LONG", "C3")[0]
+    assert not auto_open_allowed("midline_short", "SHORT", "A2")[0]
+    assert not auto_open_allowed("midline_short", "SHORT", "B3")[0]
     assert not auto_open_allowed("brain_swing", "LONG", "B1")[0]
     assert not auto_open_allowed("brain_swing", "FLAT", "A1")[0]
-    assert STRUCTURE_SYMBOL_CAP == 1
+    assert STRUCTURE_BOOK_CAP == 60 and STRUCTURE_SYMBOL_CAP == 1
     import inspect
     from app.services.trading_gates import structure_capacity_allowed
     cap_src = inspect.getsource(structure_capacity_allowed)
-    assert "STRUCTURE_BOOK_CAP" not in cap_src
-    assert "structure_book_cap" not in cap_src
+    assert "structure_book_cap" in cap_src
     assert STRUCTURE_MAX_LOSS_USD == 200.0
     assert structure_loss_cap_reason(-199.9) is None
     assert structure_loss_cap_reason(-200.0)
@@ -94,8 +101,9 @@ def test_imports_and_config() -> None:
     yin15 = _yin(3, 15, end_15)
     yin5 = _yin(3, 5, end_5)
     assert loss_still_red_reason(-10, 3.9 * 3600) is None
-    assert loss_still_red_reason(5, 6 * 3600) is None
-    assert loss_still_red_reason(-12, 4 * 3600) == "loss_4h_still_red:-12"
+    assert loss_still_red_reason(-10, 7.9 * 3600) is None
+    assert loss_still_red_reason(5, 9 * 3600) is None
+    assert loss_still_red_reason(-12, 8 * 3600) == "loss_8h_still_red:-12"
     yang5 = _yin(3, 5, end_5, close_px=11.0)
     assert losing_long_candle_stop_reason("LONG", -10, 1.9 * 3600, yin15, yin5, clock) is None
     assert losing_long_candle_stop_reason("LONG", 1, 3 * 3600, [], yin5, clock) is None
@@ -106,6 +114,17 @@ def test_imports_and_config() -> None:
     assert losing_long_candle_stop_reason("LONG", -10, 2 * 3600, yin15, [], clock) is None
     assert losing_long_candle_stop_reason(
         "LONG", -10, 2 * 3600, [], _yin(2, 5, end_5), clock,
+    ) is None
+    mixed = _yin(3, 5, end_5)
+    mixed[1]["close"] = 11.0
+    assert losing_long_candle_stop_reason(
+        "LONG", -10, 2 * 3600, [], mixed, clock,
+    ) is None
+    assert losing_long_candle_stop_reason(
+        "LONG", -10, 2 * 3600, [], mixed, clock, symbol="AAPL/USDT",
+    ) == "loss_2h_5m_us_yin:2"
+    assert losing_long_candle_stop_reason(
+        "SHORT", -10, 2 * 3600, [], mixed, clock, symbol="TSLA/USDT",
     ) is None
     doji = _yin(3, 5, end_5)
     doji[-1]["close"] = 10.0
@@ -426,16 +445,19 @@ def test_brain_skip_open_advisor() -> None:
         "playbook": "C3",
         "signals": ["h1_breakout_up", "impulse_up"],
     }
-    ok_fast, reason_fast = _fast_event_winprob_allowed("LONG", c3, 0.48, 0.52)
-    assert ok_fast and "relaxed" in reason_fast
-    ok_bad, reason_bad = _fast_event_winprob_allowed("LONG", c3, 0.40, 0.58)
-    assert not ok_bad and "too_bad" in reason_bad
+    ok_fast, reason_fast = _fast_event_winprob_allowed("LONG", c3, 0.56, 0.52)
+    assert not ok_fast and reason_fast == "not_structure_book"
     b3 = {
         "playbook": "B3",
         "signals": ["exhaustion_up", "long_upper_wick"],
     }
-    ok_b3, _ = _fast_event_winprob_allowed("SHORT", b3, 0.52, 0.47)
-    assert ok_b3
+    ok_b3, reason_b3 = _fast_event_winprob_allowed("SHORT", b3, 0.52, 0.40)
+    assert ok_b3 and reason_b3 == "structure_winprob_waived", (ok_b3, reason_b3)
+    bare_b3 = {"playbook": "B3", "signals": []}
+    assert _fast_event_winprob_allowed("SHORT", bare_b3, 0.40, 0.40)[0] is False
+    c1 = {"playbook": "C1", "signals": ["break_support", "impulse_down"]}
+    ok_c1, reason_c1 = _fast_event_winprob_allowed("SHORT", c1, 0.70, 0.42)
+    assert ok_c1 and reason_c1 == "structure_winprob_waived"
     a1_wp = {
         "playbook": "A1",
         "confirmed": True,
@@ -443,13 +465,9 @@ def test_brain_skip_open_advisor() -> None:
         "signals": ["1h_trend_high_pullback", "ema_bull_align"],
         "features": {"trend_high_pullback_1h": True, "h1_side": "LONG"},
     }
-    # EDGE-like: long pool 0.41 vs short 0.50 → soft pass (gap < 10pp)
     ok_a1, reason_a1 = _fast_event_winprob_allowed("LONG", a1_wp, 0.4146, 0.50)
-    assert ok_a1 and "a1_structure_winprob_relaxed" in reason_a1, (ok_a1, reason_a1)
-    # IRYS-like: long 0.43 vs short 0.71 → opposite clearly better, still block
-    bad_a1, bad_why = _fast_event_winprob_allowed("LONG", a1_wp, 0.4286, 0.7143)
-    assert not bad_a1 and "too_bad" in bad_why, (bad_a1, bad_why)
-    _ok("fast-event winprob")
+    assert not ok_a1 and reason_a1 == "not_structure_book", (ok_a1, reason_a1)
+    _ok("structure book waives winprob")
 
     orch2 = (ROOT / "app/services/brain_strategy_orchestrator.py").read_text(encoding="utf-8")
     if "compute_pullback_entry" not in orch2:
@@ -559,6 +577,8 @@ def test_brain_risk_params() -> None:
         _fail("monitor 未接入亏损阴线止损")
     if "thesis_invalid_decision" not in mon2 or "loss_still_red_reason" not in mon2:
         _fail("monitor 未接入 4 小时仍亏平仓或进场理由失效")
+    if "chase_stall_reason" not in mon2:
+        _fail("monitor 未接入追高追空企稳平仓")
     if 'thesis_state == "unknown"' in mon2:
         _fail("5 分钟反向 K 线不得再等进场理由未知")
     if "close_spot_mirror_for_futures" not in mon2:
@@ -975,19 +995,20 @@ def test_brain_market_regime() -> None:
         "features": {"h1_side": "LONG", "m15_side": "LONG"},
         "signals": ["ema_bull_align", "hh_hl", "15m_higher_low"],
     }
+    c3 = {**a1, "playbook": "C3"}
     dec = brain_open_regime_decision(
         big4={"big4_ok": True, "bias": "LONG", "bull_count": 3, "bear_count": 0},
-        playbook_row=a1,
+        playbook_row=c3,
         side="LONG",
-        playbook="A1",
+        playbook="C3",
     )
     assert dec.regime == BULL_TREND and dec.margin_multiplier > 0
 
     dec2 = brain_open_regime_decision(
         big4={"big4_ok": True, "bias": "SHORT", "bull_count": 0, "bear_count": 3},
-        playbook_row=a1,
+        playbook_row=c3,
         side="LONG",
-        playbook="A1",
+        playbook="C3",
     )
     # Bear tape no longer vetoes a long playbook.
     assert dec2.regime == BEAR_TREND and dec2.margin_multiplier > 0
@@ -1000,9 +1021,9 @@ def test_brain_market_regime() -> None:
     }
     dec2_ok = brain_open_regime_decision(
         big4={"big4_ok": True, "bias": "SHORT", "bull_count": 0, "bear_count": 3},
-        playbook_row=a1_pull,
+        playbook_row={**a1_pull, "playbook": "C3"},
         side="LONG",
-        playbook="A1",
+        playbook="C3",
     )
     assert dec2_ok.regime == BEAR_TREND and dec2_ok.margin_multiplier > 0
     assert "direction_open" in dec2_ok.reason
@@ -1069,27 +1090,27 @@ def test_brain_market_regime() -> None:
 
     dec6 = brain_open_regime_decision(
         big4={"big4_ok": True, "bias": "LONG", "bull_count": 3, "bear_count": 0},
-        playbook_row=a1,
+        playbook_row=c3,
         side="LONG",
-        playbook="A1",
+        playbook="C3",
         global_regime=global_bear,
     )
     assert dec6.margin_multiplier > 0 and "direction_open" in dec6.reason
 
     dec6_flat = brain_open_regime_decision(
         big4={"big4_ok": True, "bias": "FLAT", "bull_count": 1, "bear_count": 1},
-        playbook_row=a1,
+        playbook_row=c3,
         side="LONG",
-        playbook="A1",
+        playbook="C3",
         global_regime=global_bear,
     )
     assert dec6_flat.margin_multiplier > 0 and "direction_open" in dec6_flat.reason
 
     dec6_token = brain_open_regime_decision(
         big4={"big4_ok": True, "bias": "FLAT", "bull_count": 1, "bear_count": 1},
-        playbook_row=a1_pull,
+        playbook_row={**a1_pull, "playbook": "C3"},
         side="LONG",
-        playbook="A1",
+        playbook="C3",
         global_regime=global_bear,
     )
     assert dec6_token.margin_multiplier > 0 and "direction_open" in dec6_token.reason
@@ -1156,9 +1177,9 @@ def test_brain_market_regime() -> None:
     }
     dec_a2_bull = brain_open_regime_decision(
         big4={"big4_ok": True, "bias": "LONG", "bull_count": 3, "bear_count": 0},
-        playbook_row=a2_vs_bull,
+        playbook_row={**a2_vs_bull, "playbook": "C1"},
         side="SHORT",
-        playbook="A2",
+        playbook="C1",
     )
     assert dec_a2_bull.margin_multiplier > 0 and "direction_open" in dec_a2_bull.reason
 
@@ -1172,9 +1193,9 @@ def test_brain_market_regime() -> None:
     }
     dec7 = brain_open_regime_decision(
         big4={"big4_ok": True, "bias": "FLAT", "bull_count": 1, "bear_count": 1},
-        playbook_row=a2,
+        playbook_row={**a2, "playbook": "C1"},
         side="SHORT",
-        playbook="A2",
+        playbook="C1",
         global_regime=global_bear,
     )
     assert dec7.margin_multiplier > 0 and "direction_open" in dec7.reason
@@ -1726,7 +1747,7 @@ def test_thesis_invalid_exit() -> None:
         thesis_invalid_decision,
     )
 
-    assert THESIS_INVALID_MIN_HOLD_HOURS == 4.0
+    assert THESIS_INVALID_MIN_HOLD_HOURS == 1.0
     held = THESIS_INVALID_MIN_HOLD_HOURS * 3600.0
     clock = datetime(2026, 11, 16, 12, 0, 0)
 
@@ -1765,6 +1786,10 @@ def test_thesis_invalid_exit() -> None:
 
     state, reason = thesis_invalid_decision(
         "A1", "LONG", 0.022, rows_1h=hours(falling), now=clock, age_s=held,
+    )
+    assert state == "exit" and "thesis_invalid:A1" in (reason or ""), (state, reason)
+    state, reason = thesis_invalid_decision(
+        "A1", "LONG", 0.042, rows_1h=hours(falling), now=clock, age_s=held,
     )
     assert state == "hold" and reason is None, (state, reason)
 
@@ -1849,6 +1874,10 @@ def test_thesis_invalid_exit() -> None:
     state, reason = thesis_invalid_decision(
         "C4", "SHORT", 0.030, rows_15m=exh, now=clock, age_s=held,
     )
+    assert state == "exit" and "new_high_accepted" in (reason or ""), (state, reason)
+    state, reason = thesis_invalid_decision(
+        "C4", "SHORT", 0.045, rows_15m=exh, now=clock, age_s=held,
+    )
     assert state == "hold" and reason is None, (state, reason)
 
     from app.services.close_reason_text import explain_close_reason
@@ -1857,18 +1886,63 @@ def test_thesis_invalid_exit() -> None:
     assert "转跌" in cn
     assert explain_close_reason("structure_loss_cap:-200") == "浮亏达到200U，平仓"
     assert explain_close_reason("loss_4h_still_red:-30") == "持仓超过4小时仍亏损，平仓"
+    assert explain_close_reason("loss_8h_still_red:-30") == "持仓超过8小时仍亏损，平仓"
     assert explain_close_reason("loss_2h_5m_yin:3") == "开仓满2小时，5分钟已收盘连续3根阴线"
     assert explain_close_reason("loss_2h_5m_against:3") == "开仓满2小时，5分钟已收盘连续3根阳线"
-    assert explain_close_reason("structure_profit_keep:peak=3%") == "峰值超过2.20%后回撤1.20个点，锁定利润"
+    assert explain_close_reason("loss_2h_5m_us_yin:2") == "美股开仓满2小时，最近3根5分钟里有2根阴线"
+    assert explain_close_reason("loss_2h_5m_us_against:2") == "美股开仓满2小时，最近3根5分钟里有2根阳线"
+    assert explain_close_reason("chase_stalled:C3") == "追高后满2小时行情企稳，先平仓"
+    assert explain_close_reason("chase_stalled:C1") == "追空后满2小时行情企稳，先平仓"
+    assert explain_close_reason("structure_profit_keep:peak=3%") == "峰值超过4.00%后回撤1.80个点，锁定利润"
     assert explain_close_reason(cn) == cn
+
+    from app.services.structure_swing_exit import chase_stall_reason
+
+    def _m15(closes, highs, lows, start):
+        return [
+            {
+                "open_time": start + timedelta(minutes=15 * i),
+                "open": closes[i],
+                "high": highs[i],
+                "low": lows[i],
+                "close": closes[i],
+            }
+            for i in range(len(closes))
+        ]
+
+    flat_start = clock - timedelta(minutes=15 * 8)
+    flat_px = [100.0, 100.1, 100.05, 100.2, 100.15, 100.1, 100.18, 100.12]
+    flat_hi = [100.25, 100.3, 100.2, 100.35, 100.28, 100.22, 100.3, 100.2]
+    flat_lo = [99.8, 99.9, 99.85, 99.95, 99.9, 99.88, 99.92, 99.9]
+    flat_rows = _m15(flat_px, flat_hi, flat_lo, flat_start)
+    assert chase_stall_reason("C3", "LONG", flat_rows, age_s=1.9 * 3600, now=clock) is None
+    assert chase_stall_reason("A1", "LONG", flat_rows, age_s=3 * 3600, now=clock) is None
+    assert chase_stall_reason("B3", "SHORT", flat_rows, age_s=3 * 3600, now=clock) is None
+    assert chase_stall_reason("C3", "LONG", flat_rows, age_s=2 * 3600, now=clock) == "chase_stalled:C3"
+    assert chase_stall_reason("C1", "SHORT", flat_rows, age_s=2.5 * 3600, now=clock) == "chase_stalled:C1"
+    rising_px = [100, 100.4, 100.8, 101.2, 101.8, 102.4, 103.0, 103.6]
+    rising_hi = [p + 0.2 for p in rising_px]
+    rising_lo = [p - 0.2 for p in rising_px]
+    rising_rows = _m15(rising_px, rising_hi, rising_lo, flat_start)
+    assert chase_stall_reason("C3", "LONG", rising_rows, age_s=3 * 3600, now=clock) is None
+    falling_px = [100, 99.6, 99.2, 98.8, 98.3, 97.8, 97.2, 96.6]
+    falling_hi = [p + 0.15 for p in falling_px]
+    falling_lo = [p - 0.25 for p in falling_px]
+    falling_rows = _m15(falling_px, falling_hi, falling_lo, flat_start)
+    assert chase_stall_reason("C1", "SHORT", falling_rows, age_s=3 * 3600, now=clock) is None
+    forming = list(flat_rows) + [{
+        "open_time": clock - timedelta(minutes=5),
+        "open": 103.0, "high": 104.0, "low": 102.5, "close": 103.8,
+    }]
+    assert chase_stall_reason("C3", "LONG", forming, age_s=2 * 3600, now=clock) == "chase_stalled:C3"
 
     assert spot_reason_links_futures("mirror brain_swing A1 futures_pid=12 | hi", 12)
     assert not spot_reason_links_futures("mirror brain_swing A1 futures_pid=123 | hi", 12)
     assert not spot_reason_links_futures("no link", 12)
     mon_txt = (ROOT / "app/services/position_sl_tp_monitor.py").read_text(encoding="utf-8")
     if "THESIS_INVALID_MIN_HOLD_HOURS" not in mon_txt:
-        _fail("monitor 未要求进场理由失效至少持仓4小时")
-    _ok("thesis invalid waits 4h, then exits before 2.20% and leaves steep trends")
+        _fail("monitor 未要求进场理由失效至少持仓1小时")
+    _ok("thesis invalid waits 1h, then exits before the 4% lock and leaves steep trends")
 
 
 def test_structure_swing_exit() -> None:
@@ -1923,15 +1997,20 @@ def test_structure_swing_exit() -> None:
     assert follow_missed is None, follow_missed
     assert check_structure_profit_lock(-0.002, 0.012, 1800) is None
     gave = check_structure_profit_lock(-0.002, 0.025, 1800)
-    assert gave and gave.startswith("structure_profit_to_loss"), gave
+    assert gave is None, gave
+    gave_full = check_structure_profit_lock(-0.002, 0.042, 1800)
+    assert gave_full and gave_full.startswith("structure_profit_to_loss"), gave_full
     early_trail = check_structure_profit_lock(0.016, 0.026, 1800, leverage=5)
     assert early_trail is None, early_trail
-    # GRVT 2026-10-21: a 3.01% peak must lock after a 1.20pp giveback.
-    kept = check_structure_profit_lock(0.0180, 0.0301, 2 * 3600 + 8 * 60, leverage=5)
+    # A 3% peak is not a full move. Hold it.
+    early_peak = check_structure_profit_lock(0.0180, 0.0301, 2 * 3600 + 8 * 60, leverage=5)
+    assert early_peak is None, early_peak
+    # 4.20% peak, 1.80pp giveback locks. A smaller giveback stays open.
+    kept = check_structure_profit_lock(0.0240, 0.0420, 3 * 3600, leverage=5)
     assert kept and kept.startswith("structure_profit_keep"), kept
-    still_on = check_structure_profit_lock(0.0200, 0.0301, 1800, leverage=5)
+    still_on = check_structure_profit_lock(0.0350, 0.0420, 1800, leverage=5)
     assert still_on is None, still_on
-    bled = check_structure_profit_lock(0.008, 0.0301, 1800, leverage=5)
+    bled = check_structure_profit_lock(0.0200, 0.0420, 1800, leverage=5)
     assert bled and bled.startswith("structure_profit_keep"), bled
     trail = check_structure_profit_lock(0.042, 0.052, 1800, leverage=5)
     assert trail and trail.startswith("structure_trail_"), trail

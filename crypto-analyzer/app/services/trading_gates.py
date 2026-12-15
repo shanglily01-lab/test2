@@ -817,7 +817,7 @@ def check_max_positions_allowed(conn, account_id: int = 2) -> tuple[bool, str]:
         max_positions = int(get_max_positions())
     except Exception as e:
         logger.warning(f"[trading_gates] read max_positions failed: {e}")
-        max_positions = 50
+        max_positions = 60
 
     if max_positions <= 0:
         return True, "max_positions disabled"
@@ -937,8 +937,8 @@ def structure_capacity_allowed(
     symbol: str,
     account_id: Optional[int] = 2,
 ) -> tuple[bool, str]:
-    """大脑和破位同一币只留 1 个开仓槽。不按全书笔数封顶。"""
-    from app.services.bull_swing_policy import STRUCTURE_SYMBOL_CAP
+    """大脑和破位同一币只留 1 个开仓槽，两路合计最多 60 笔。"""
+    from app.services.bull_swing_policy import STRUCTURE_BOOK_CAP, STRUCTURE_SYMBOL_CAP
 
     clean = futures_symbol_clean(symbol)
     if not clean:
@@ -956,7 +956,8 @@ def structure_capacity_allowed(
         cur = conn.cursor()
         placeholders = ",".join(["%s"] * len(_STRUCTURE_SOURCES))
         sql = (
-            f"SELECT SUM(CASE WHEN {sql_rating_symbol_clean('symbol')} = %s THEN 1 ELSE 0 END) AS sym_n "
+            f"SELECT COUNT(*) AS book_n, "
+            f"SUM(CASE WHEN {sql_rating_symbol_clean('symbol')} = %s THEN 1 ELSE 0 END) AS sym_n "
             f"FROM futures_positions "
             f"WHERE LOWER(status)='open' AND source IN ({placeholders})"
         )
@@ -967,12 +968,16 @@ def structure_capacity_allowed(
         cur.execute(sql, params)
         row = cur.fetchone() or {}
         if isinstance(row, dict):
+            book_n = int(row.get("book_n") or 0)
             sym_n = int(row.get("sym_n") or 0)
         else:
-            sym_n = int(row[0] or 0)
+            book_n = int(row[0] or 0)
+            sym_n = int(row[1] or 0)
         if sym_n >= int(STRUCTURE_SYMBOL_CAP):
             return False, f"structure_symbol_cap:{clean} {sym_n}/{STRUCTURE_SYMBOL_CAP}"
-        return True, f"structure_symbol:{sym_n}/{STRUCTURE_SYMBOL_CAP}"
+        if book_n >= int(STRUCTURE_BOOK_CAP):
+            return False, f"structure_book_cap:{book_n}/{STRUCTURE_BOOK_CAP}"
+        return True, f"structure_book:{book_n}/{STRUCTURE_BOOK_CAP}"
     except Exception as e:
         logger.warning(f"[trading_gates] 结构仓额度检查失败 {symbol}: {e}")
         return False, "structure_capacity_error"

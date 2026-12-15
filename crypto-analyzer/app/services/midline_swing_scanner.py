@@ -734,6 +734,10 @@ def evaluate_symbol_multiperiod(
     profile_l = profile.strip().lower()
     side = "LONG" if profile_l == "long" else "SHORT"
     out: Dict[str, Any] = {"symbol": symbol, "side": side, "passed": False, "reason": None, "score": 0.0, "ref_price": None}
+    from app.services.brain_config import MIDLINE_OPEN_PLAYBOOKS, PLAYBOOK_SIDE
+    if not any(PLAYBOOK_SIDE.get(pb) == side for pb in MIDLINE_OPEN_PLAYBOOKS):
+        out["reason"] = "midline_short_paused"
+        return out
 
     from app.services.brain_playbook import classify_playbook
 
@@ -772,10 +776,9 @@ def evaluate_symbol_multiperiod(
     big4_bias = str((big4 or {}).get("bias") or "FLAT").upper()
     big4_ok = bool((big4 or {}).get("big4_ok", True))
 
-    from app.services.brain_config import PLAYBOOK_SIDE, TRADEABLE_PLAYBOOKS
     allowed_playbooks = {
         pb for pb, pb_side_name in PLAYBOOK_SIDE.items()
-        if pb_side_name == side and pb in TRADEABLE_PLAYBOOKS
+        if pb_side_name == side and pb in MIDLINE_OPEN_PLAYBOOKS
     }
     if pb_side != side:
         out.update({"reason": f"playbook_side_{pb_side}", "trend": dims, "future_4h": future_4h, "playbook": pb})
