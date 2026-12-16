@@ -292,6 +292,10 @@
             if (blob.indexOf('structure_trail_') >= 0) return '移动止盈';
             if (blob.indexOf('loss_8h_still_red') >= 0) return '持仓超过8小时仍亏损，平仓';
             if (blob.indexOf('loss_4h_still_red') >= 0) return '持仓超过4小时仍亏损，平仓';
+            if (blob.indexOf('loss_2h_15m_us_yin') >= 0) return '美股满2小时，15分钟3根里2根阴线';
+            if (blob.indexOf('loss_2h_15m_yin') >= 0) return '开仓满2小时，15分钟连续阴线';
+            if (blob.indexOf('loss_2h_15m_us_against') >= 0) return '美股满2小时，15分钟3根里2根阳线';
+            if (blob.indexOf('loss_2h_15m_against') >= 0) return '开仓满2小时，15分钟连续阳线';
             if (blob.indexOf('loss_2h_5m_us_yin') >= 0) return '美股满2小时，5分钟3根里2根阴线';
             if (blob.indexOf('loss_2h_5m_yin') >= 0) return '开仓满2小时，5分钟连续阴线';
             if (blob.indexOf('loss_2h_5m_us_against') >= 0) return '美股满2小时，5分钟3根里2根阳线';

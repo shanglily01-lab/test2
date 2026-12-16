@@ -104,34 +104,34 @@ def test_imports_and_config() -> None:
     assert loss_still_red_reason(-10, 7.9 * 3600) is None
     assert loss_still_red_reason(5, 9 * 3600) is None
     assert loss_still_red_reason(-12, 8 * 3600) == "loss_8h_still_red:-12"
-    yang5 = _yin(3, 5, end_5, close_px=11.0)
+    yang15 = _yin(3, 15, end_15, close_px=11.0)
     assert losing_long_candle_stop_reason("LONG", -10, 1.9 * 3600, yin15, yin5, clock) is None
-    assert losing_long_candle_stop_reason("LONG", 1, 3 * 3600, [], yin5, clock) is None
-    assert losing_long_candle_stop_reason("SHORT", -10, 3 * 3600, [], yin5, clock) is None
+    assert losing_long_candle_stop_reason("LONG", 1, 3 * 3600, yin15, yin5, clock) is None
+    assert losing_long_candle_stop_reason("SHORT", -10, 3 * 3600, yin15, yin5, clock) is None
     assert losing_long_candle_stop_reason(
-        "SHORT", -10, 2 * 3600, [], yang5, clock,
-    ) == "loss_2h_5m_against:3"
-    assert losing_long_candle_stop_reason("LONG", -10, 2 * 3600, yin15, [], clock) is None
+        "SHORT", -10, 2 * 3600, yang15, yin5, clock,
+    ) == "loss_2h_15m_against:3"
+    assert losing_long_candle_stop_reason("LONG", -10, 2 * 3600, [], yin5, clock) is None
     assert losing_long_candle_stop_reason(
-        "LONG", -10, 2 * 3600, [], _yin(2, 5, end_5), clock,
+        "LONG", -10, 2 * 3600, _yin(2, 15, end_15), yin5, clock,
     ) is None
-    mixed = _yin(3, 5, end_5)
+    mixed = _yin(3, 15, end_15)
     mixed[1]["close"] = 11.0
     assert losing_long_candle_stop_reason(
-        "LONG", -10, 2 * 3600, [], mixed, clock,
+        "LONG", -10, 2 * 3600, mixed, yin5, clock,
     ) is None
     assert losing_long_candle_stop_reason(
-        "LONG", -10, 2 * 3600, [], mixed, clock, symbol="AAPL/USDT",
-    ) == "loss_2h_5m_us_yin:2"
+        "LONG", -10, 2 * 3600, mixed, yin5, clock, symbol="AAPL/USDT",
+    ) == "loss_2h_15m_us_yin:2"
     assert losing_long_candle_stop_reason(
-        "SHORT", -10, 2 * 3600, [], mixed, clock, symbol="TSLA/USDT",
+        "SHORT", -10, 2 * 3600, mixed, yin5, clock, symbol="TSLA/USDT",
     ) is None
-    doji = _yin(3, 5, end_5)
+    doji = _yin(3, 15, end_15)
     doji[-1]["close"] = 10.0
-    assert losing_long_candle_stop_reason("LONG", -10, 3 * 3600, [], doji, clock) is None
-    forming = _yin(3, 5, clock)
-    assert losing_long_candle_stop_reason("LONG", -10, 3 * 3600, [], forming, clock) is None
-    assert losing_long_candle_stop_reason("LONG", -10, 2 * 3600, [], yin5, clock) == "loss_2h_5m_yin:3"
+    assert losing_long_candle_stop_reason("LONG", -10, 3 * 3600, doji, yin5, clock) is None
+    forming = _yin(3, 15, clock)
+    assert losing_long_candle_stop_reason("LONG", -10, 3 * 3600, forming, yin5, clock) is None
+    assert losing_long_candle_stop_reason("LONG", -10, 2 * 3600, yin15, yin5, clock) == "loss_2h_15m_yin:3"
     assert skip_hard_stop("brain_swing", "LONG")
     assert skip_hard_stop("deepseek_predict", "LONG")
     assert skip_hard_stop("brain_swing", "SHORT")
@@ -1887,6 +1887,10 @@ def test_thesis_invalid_exit() -> None:
     assert explain_close_reason("structure_loss_cap:-200") == "浮亏达到200U，平仓"
     assert explain_close_reason("loss_4h_still_red:-30") == "持仓超过4小时仍亏损，平仓"
     assert explain_close_reason("loss_8h_still_red:-30") == "持仓超过8小时仍亏损，平仓"
+    assert explain_close_reason("loss_2h_15m_yin:3") == "开仓满2小时，15分钟已收盘连续3根阴线"
+    assert explain_close_reason("loss_2h_15m_against:3") == "开仓满2小时，15分钟已收盘连续3根阳线"
+    assert explain_close_reason("loss_2h_15m_us_yin:2") == "美股开仓满2小时，最近3根15分钟里有2根阴线"
+    assert explain_close_reason("loss_2h_15m_us_against:2") == "美股开仓满2小时，最近3根15分钟里有2根阳线"
     assert explain_close_reason("loss_2h_5m_yin:3") == "开仓满2小时，5分钟已收盘连续3根阴线"
     assert explain_close_reason("loss_2h_5m_against:3") == "开仓满2小时，5分钟已收盘连续3根阳线"
     assert explain_close_reason("loss_2h_5m_us_yin:2") == "美股开仓满2小时，最近3根5分钟里有2根阴线"

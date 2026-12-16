@@ -629,7 +629,7 @@ class PositionSLTPMonitor:
                         if yin_reason:
                             self._sync_peak_to_db(pid, new_peak * 100)
                             logger.info(
-                                f"[loss 5m stop] pid={pid} {symbol} {side} "
+                                f"[loss 15m stop] pid={pid} {symbol} {side} "
                                 f"reason={yin_reason} price={price:.6f} "
                                 f"pnl_usd={u_pnl:.1f} age_h={age_s / 3600:.2f}"
                             )
@@ -1045,11 +1045,11 @@ class PositionSLTPMonitor:
             return cached[1]
         try:
             from app.services.bull_swing_policy import losing_long_candle_stop_reason
-            from app.services.structure_swing_exit import load_5m_rows
+            from app.services.structure_swing_exit import load_15m_rows
 
-            rows_5m = load_5m_rows(symbol) if age_s >= 2 * 3600 else []
+            rows_15m = load_15m_rows(symbol) if age_s >= 2 * 3600 else []
             reason = losing_long_candle_stop_reason(
-                side, unrealized_usd, age_s, None, rows_5m, symbol=symbol,
+                side, unrealized_usd, age_s, rows_15m, None, symbol=symbol,
             )
         except Exception as e:
             logger.debug(f"[loss yin stop] {symbol} 判定失败: {e}")
