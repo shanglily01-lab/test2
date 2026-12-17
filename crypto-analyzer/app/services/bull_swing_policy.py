@@ -12,7 +12,7 @@ from typing import Any, Optional, Sequence, Tuple
 BULL_LONG_ONLY_REASON = "bull_long_only_blocks_short"
 BULL_A1_ONLY_PREFIX = "bull_a1_only"
 # 大脑 + 破位合计。同一币只留 1 槽，两路合计最多 60 笔。
-# 亏损：满 2 小时看已收盘 15m 连续 3 根反向；满 8 小时仍亏就平。-200U 只封急跌。
+# 亏损：满 2 小时看已收盘 15m 连续 3 根反向。美股同一条。满 8 小时仍亏就平。
 STRUCTURE_BOOK_CAP = 60
 STRUCTURE_SYMBOL_CAP = 1
 STRUCTURE_MAX_LOSS_USD = 200.0
@@ -228,13 +228,14 @@ def losing_long_candle_stop_reason(
     *,
     symbol: str = "",
 ) -> Optional[str]:
-    """亏损单开仓满 2 小时：最近已收盘 15m 对持仓不利则平。
+    """亏损单开仓满 2 小时：最近已收盘 15m 连续 3 根反向才平。
 
-    加密货币要连续 3 根。美股 15 分钟颜色仍会来回翻，连续 3 根不容易凑上，
-    最近 3 根里有 2 根反向即可。做多看阴线，做空看阳线。
-    未收盘的一根不算。盈利单不走。5 分钟不再参与。
+    加密货币和美股同一条。做多看阴线，做空看阳线。
+    三根都是反向就平，不要求收盘一根比一根更差。
+    「3 根里 2 根」不再平。未收盘的一根不算。盈利单不走。
     """
     _ = rows_5m
+    _ = symbol
     side_u = str(side or "").upper()
     if side_u not in ("LONG", "SHORT"):
         return None
@@ -249,14 +250,6 @@ def losing_long_candle_stop_reason(
     if clock.tzinfo is not None:
         clock = clock.astimezone(timezone.utc).replace(tzinfo=None)
     flags = _closed_against_flags(rows_15m, 15 * 60, clock, side_u)
-    from app.services.securities_filter import is_us_equity
-    if is_us_equity(symbol or ""):
-        last = flags[-3:]
-        hits = sum(1 for flag in last if flag)
-        if len(last) >= 3 and hits >= 2:
-            tag = "loss_2h_15m_us_against" if side_u == "SHORT" else "loss_2h_15m_us_yin"
-            return f"{tag}:{hits}"
-        return None
     tag = "loss_2h_15m_against" if side_u == "SHORT" else "loss_2h_15m_yin"
     n15 = _trailing_true(flags)
     if n15 >= LOSS_YIN_STREAK:

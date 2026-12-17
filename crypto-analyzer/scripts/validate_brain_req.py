@@ -122,10 +122,21 @@ def test_imports_and_config() -> None:
     ) is None
     assert losing_long_candle_stop_reason(
         "LONG", -10, 2 * 3600, mixed, yin5, clock, symbol="AAPL/USDT",
-    ) == "loss_2h_15m_us_yin:2"
+    ) is None
     assert losing_long_candle_stop_reason(
         "SHORT", -10, 2 * 3600, mixed, yin5, clock, symbol="TSLA/USDT",
     ) is None
+
+    bounce_red = _yin(3, 15, end_15)
+    bounce_red[0]["close"] = 9.0
+    bounce_red[1]["close"] = 9.6
+    bounce_red[2]["close"] = 9.2
+    assert losing_long_candle_stop_reason(
+        "LONG", -10, 2 * 3600, bounce_red, yin5, clock, symbol="AAPL/USDT",
+    ) == "loss_2h_15m_yin:3"
+    assert losing_long_candle_stop_reason(
+        "SHORT", -10, 2 * 3600, yang15, yin5, clock, symbol="TSLA/USDT",
+    ) == "loss_2h_15m_against:3"
     doji = _yin(3, 15, end_15)
     doji[-1]["close"] = 10.0
     assert losing_long_candle_stop_reason("LONG", -10, 3 * 3600, doji, yin5, clock) is None
