@@ -97,3 +97,7 @@ ema_alerts.txt
 # 编辑器 / Agent 本地配置（个人偏好, 不入库）
 .cursor/
 .claude/settings.local.json
+
+# Local isolated paper account
+/data/paper_roll.sqlite3-*
+/logs/paper_roll.tmp.*

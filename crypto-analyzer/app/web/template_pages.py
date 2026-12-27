@@ -27,6 +27,7 @@ DESKTOP_SIDEBAR_TEMPLATES = frozenset({
     "advisor_reviews.html",
     "live_trading.html",
     "market_regime.html",
+    "paper_roll.html",
     "paper_trading.html",
     "signal_blacklist.html",
     "spot_trading.html",

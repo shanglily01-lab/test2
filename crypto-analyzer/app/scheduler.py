@@ -1350,6 +1350,10 @@ class UnifiedDataScheduler:
         logger.info("\n  🤖 AI 系列: REQ-BRAIN + DeepSeek 探索/预测并行对照")
 
         # REQ-BRAIN 超级大脑 — 市值前 300 轮询：每 15s 一批 5 币，发现机会立即下单
+        from app.services.paper_roll import schedule_tick as schedule_paper_roll
+        schedule.every(20).seconds.do(schedule_paper_roll)
+        schedule_paper_roll()
+
         def _run_brain_swing_tick():
             def wrapper():
                 try:

@@ -982,6 +982,9 @@ except Exception as e:
     import traceback
     traceback.print_exc()
 
+from app.api.paper_roll_api import router as paper_roll_router
+app.include_router(paper_roll_router)
+
 # 注册模拟交易API路由
 try:
     from app.api.paper_trading_api import router as paper_trading_router

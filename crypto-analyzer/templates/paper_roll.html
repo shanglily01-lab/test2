@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>模拟滚仓 · 合约交易</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined">
+<style>
+body{margin:0;background:#0a0f14;color:#e5edf5;font:14px/1.6 system-ui,sans-serif}
+main{margin-left:240px;padding:42px 5%;max-width:1550px;font-variant-numeric:tabular-nums}
+main h1{font-size:29px;font-weight:700}main h2{font-size:17px;font-weight:600;margin-bottom:12px}
+.muted,th{color:#9aaabd;font-size:13px}main header,.spread{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+main section{margin-top:20px;padding:22px;background:#111920;border:1px solid #24303c;border-radius:14px}
+.gridRoll{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}.gridRoll b{display:block;font-size:clamp(19px,2.2vw,30px);margin-top:5px}
+.accent,main a{color:#49f4c8}.warning{color:#f8bb72}main button{color:#49f4c8;border:1px solid #347764;padding:8px 15px;border-radius:8px}main button:disabled{opacity:.45}
+progress{display:block;width:100%;height:9px;accent-color:#49f4c8;margin:18px 0 7px}main table{width:100%;white-space:nowrap;font-size:13px}
+main th,main td{padding:11px 13px;border-bottom:1px solid #23313c;text-align:right}main th:first-child,main td:first-child{text-align:left}
+@media(max-width:900px){main{padding:60px 16px;margin-left:0}.gridRoll{grid-template-columns:repeat(2,1fr)}main section{padding:16px}}
+</style>
+</head>
+<body>
+{% if request.app.state.roll_only %}
+<style>main{margin:auto}</style>
+<nav style="padding:16px 5%;text-align:right"><a href="/login">管理员登录</a></nav>
+{% else %}
+{% include "partials/desktop_sidebar.html" %}
+{% endif %}
+<main>
+<header><div><h1>模拟滚仓</h1><p class="muted">独立模拟账户 · 10 倍逐仓 · 仅模拟成交与提盈</p></div>
+<div><span id="phase" class="accent">读取中</span>　<button id="toggle" disabled>暂停新开仓</button></div></header>
+<div class="warning" id="notice" role="status"></div>
+<section>
+<div class="gridRoll">
+<div>总权益（含提盈）<b class="accent" id="equity">—</b></div>
+<div>交易余额<b id="cash">—</b></div><div>累计提盈<b id="bank">—</b></div>
+<div>今日开仓<b id="today">—</b></div>
+</div>
+<progress id="progress" value="0" max="200"></progress>
+<div class="spread muted"><span id="tier"></span><span>单位 USDT · 平仓结算后触发提盈</span></div>
+</section>
+<section><h2>当前持仓</h2><div id="position"></div></section>
+<section><h2>市场扫描</h2><div id="scan"></div><div class="muted" id="heartbeat"></div>
+<details class="mt-3"><summary>策略与风控规则</summary>
+<p class="muted">日线方向一致，1H 回调或反弹结束，影线 ≥30%，成交量 ≥20 小时均量。5M 收盘突破，按 24 小时结构估算空间 ≥1.8R。每笔使用全部可用模拟余额，单持仓、同币每天一次、间隔至少 4 小时。</p>
+<p class="muted">结构止损，1R 移动保护，2R 止盈。满 2 小时未浮盈退出，最长 24 小时。模拟单边手续费 0.04%，滑点 0.05%，按历史资金费结算，维持保证金率假设 1%。暂停仅阻止新开仓。</p></details></section>
+<section><div class="spread"><h2>最近成交</h2><span class="muted" id="count"></span></div>
+<div style="overflow:auto"><table><thead><tr><th>退出时间（北京时间）</th><th>交易对</th><th>方向</th><th>开仓价</th><th>平仓价</th><th>净盈亏</th><th>提取</th><th>交易余额</th><th>原因</th></tr></thead><tbody id="history"></tbody></table></div></section>
+</main>
+<script>
+const el=id=>document.getElementById(id), put=(id,t)=>el(id).textContent=t;
+const money=x=>Number(x).toFixed(2), price=x=>Number(x).toPrecision(7), date=s=>s?s.slice(0,16).replace('T',' '):'—';
+const direction=v=>v===1?'做多':v===-1?'做空':'观望';
+const reasons={stop:'结构止损',protect:'移动保护',target:'止盈',timeout:'24 小时退出',stale:'2 小时未浮盈',gap:'跳空止损',liquidation:'模拟强平'};
+let paused=false,busy=false;
+async function refresh(change=false){
+ if(busy)return;
+ busy=true;el('toggle').disabled=true;
+ try{
+  const token=localStorage.getItem('access_token')||localStorage.getItem('auth_token');
+  const response=await fetch('/api/paper-roll'+(change?'/entries':''),change?{
+   method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(token||'')},body:JSON.stringify({paused:!paused})
+  }:{cache:'no-store'});
+  if(!response.ok){
+   if([401,403].includes(response.status)){put('notice','请使用管理员账号登录后操作。');return;}
+   throw Error('读取模拟账户失败，请检查服务状态。');
+  }
+  const a=await response.json(),p=a.position,s=a.scan;
+  if(change)put('notice','');
+  paused=a.paused;
+  put('toggle',paused?'恢复新开仓':'暂停新开仓');
+  put('phase',!a.online?'调度离线':a.phase!=='running'?'行情重试中':paused?'已暂停开仓':'运行中');
+  el('phase').className=a.online&&!paused&&a.phase==='running'?'accent':'warning';
+  put('equity',money(a.equity));put('cash',money(a.trading));put('bank',money(a.withdrawn));put('today',a.today+' / 3');
+  el('progress').max=a.next_tier;el('progress').value=a.closed_total;
+  put('tier','下档总资产 '+a.next_tier+' U，提取 '+a.next_tier/2+' U');
+  put('position',p?[p.symbol,direction(p.side),'开仓 '+price(p.entry),'现价 '+price(p.last),'止损 '+price(p.stop),'止盈 '+price(p.target),'预估净盈亏 '+money(p.estimated_net)+' U'].join('　'):'当前空仓');
+  put('scan',s.pool?[date(s.signal_close),direction(s.direction),'交易池 '+s.pool,'日线完整 '+s.daily,'同向 '+s.aligned,'小时数据完整 '+s.complete_hours,'候选 '+(s.candidates.join('、')||'暂无')].join('　'):'等待首轮扫描');
+  put('heartbeat','账户启动 '+date(a.started)+'　心跳 '+date(a.updated)+'　下一根待处理 K 线 '+date(a.next_bar));
+  put('count','共 '+a.trades+' 笔，最多显示 100 笔');
+  const body=el('history');body.replaceChildren();
+  for(const x of a.history){
+   const row=body.insertRow();
+   [date(x.exit_bar),x.symbol,direction(x.side),price(x.entry),price(x.exit),money(x.net),money(x.withdrawn),money(x.cash),reasons[x.reason]||x.reason].forEach((v,i)=>{
+    const cell=row.insertCell();cell.textContent=v;if(i===5)cell.style.color=x.net>=0?'#49f4c8':'#ff8095';
+   });
+  }
+  if(!a.history.length){const empty=body.insertRow().insertCell();empty.colSpan=9;empty.textContent='本轮模拟账户暂无平仓记录';}
+ } catch(e){put('notice',e.message);put('phase','连接异常');}
+ finally{busy=false;el('toggle').disabled=false;}
+}
+el('toggle').onclick=()=>refresh(true);refresh();setInterval(()=>refresh(),15000);
+</script></body></html>
