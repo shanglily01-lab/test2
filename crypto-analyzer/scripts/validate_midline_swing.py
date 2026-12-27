@@ -500,21 +500,20 @@ def test_live_sync_whitelist() -> None:
 
 
 def test_kill_switch_ui() -> None:
-    print("[3b2] kill switch visible on settings + 破位页")
+    print("[3b2] retired strategy controls")
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[1]
     desktop = (root / "templates" / "system_settings.html").read_text(encoding="utf-8")
     mobile = (root / "templates" / "mobile_settings.html").read_text(encoding="utf-8")
-    page = (root / "templates" / "midline_strategy.html").read_text(encoding="utf-8")
-    js = (root / "static" / "js" / "midline_strategy_page.js").read_text(encoding="utf-8")
-    api = (root / "app" / "api" / "system_settings_api.py").read_text(encoding="utf-8")
-    assert "midlineLongToggle" in desktop and "midlineShortToggle" in desktop
-    assert "midlineLongToggle" in mobile and "midlineShortToggle" in mobile
-    assert "toggle-long" in page and "toggle-short" in page
-    assert "midline_long_enabled" in api and "midline_short_enabled" in api
-    assert "/toggle?source=" in js
-    _ok("破位做多/做空开关已挂系统配置与破位策略页")
+    main = (root / "app/main.py").read_text(encoding="utf-8")
+    scheduler = (root / "app/scheduler.py").read_text(encoding="utf-8")
+    for page in (desktop, mobile):
+        assert "midlineLongToggle" not in page and "midlineShortToggle" not in page
+    assert "midline_swing_api" not in main and "brain_swing_api" not in main
+    assert "midline_explore_worker" not in scheduler
+    assert 'RedirectResponse(url="/paper_roll")' in main
+    _ok("旧策略入口已下线")
 
 
 def test_ai_trail_for_midline() -> None:

@@ -622,18 +622,12 @@ def test_brain_risk_params() -> None:
 
 def test_scheduler_brain() -> None:
     src = (ROOT / "app/scheduler.py").read_text(encoding="utf-8")
-    if "run_brain_tick" not in src:
-        _fail("scheduler 未注册 BRAIN tick")
+    if "brain_strategy_orchestrator" in src or "run_brain_tick" in src:
+        _fail("旧策略仍在自动调度")
+    elif "schedule.every(20).seconds.do(schedule_paper_roll)" not in src:
+        _fail("未注册滚仓调度")
     else:
-        _ok("scheduler brain tick")
-    if "every(15).seconds" not in src and "every(15).second" not in src:
-        # schedule API is every(15).seconds
-        if "15).seconds" not in src:
-            _fail("scheduler 未按 15s 调度 BRAIN")
-        else:
-            _ok("scheduler 15s")
-    else:
-        _ok("scheduler 15s")
+        _ok("paper roll active, brain scheduler retired")
     if "run_explore_round" in src or "run_predict_round" in src:
         _fail("scheduler 仍在调度已下线的 DeepSeek 探索/预测")
     else:

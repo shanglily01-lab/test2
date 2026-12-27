@@ -1065,26 +1065,6 @@ except Exception as e:
     import traceback
     traceback.print_exc()
 
-# 超级大脑策略 API
-try:
-    from app.api.brain_swing_api import router as brain_swing_router
-    app.include_router(brain_swing_router)
-    logger.info("[超级大脑策略] API路由已注册")
-except Exception as e:
-    logger.warning(f"[超级大脑策略] API路由注册失败: {e}")
-    import traceback
-    traceback.print_exc()
-
-# 中线做多/做空 API
-try:
-    from app.api.midline_swing_api import router as midline_swing_router
-    app.include_router(midline_swing_router)
-    logger.info("[破位策略] API路由已注册")
-except Exception as e:
-    logger.warning(f"[破位策略] API路由注册失败: {e}")
-    import traceback
-    traceback.print_exc()
-
 # 合约自选
 try:
     from app.api.watchlist_api import router as watchlist_router
@@ -1736,20 +1716,11 @@ async def futures_review_page(request: Request):
 
 
 @app.get("/gemini_explore")
-async def gemini_explore_page(request: Request):
-    """兼容旧入口：重定向到破位策略页。"""
-    from fastapi.responses import RedirectResponse
-    return RedirectResponse(url="/midline_strategy")
-
-
 @app.get("/brain_strategy")
-async def brain_strategy_page(request: Request):
-    return await _serve_desktop_template(request, "brain_strategy.html", "Brain strategy page not found")
-
-
 @app.get("/midline_strategy")
-async def midline_strategy_page(request: Request):
-    return await _serve_desktop_template(request, "midline_strategy.html", "Midline strategy page not found")
+async def retired_strategy_page():
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse(url="/paper_roll")
 
 
 @app.get("/watchlist")

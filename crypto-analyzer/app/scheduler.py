@@ -1345,41 +1345,11 @@ class UnifiedDataScheduler:
         logger.info("  ✓ settings_cache - 每 1 分钟 (后台线程)")
 
         # ============================================================
-        # 9. AI 系列 — REQ-BRAIN + DeepSeek 探索/预测并行（对照期）
-        # ============================================================
-        logger.info("\n  🤖 AI 系列: REQ-BRAIN + DeepSeek 探索/预测并行对照")
-
-        # REQ-BRAIN 超级大脑 — 市值前 300 轮询：每 15s 一批 5 币，发现机会立即下单
+        # 9. 独立模拟滚仓与持仓管理
         from app.services.paper_roll import schedule_tick as schedule_paper_roll
         schedule.every(20).seconds.do(schedule_paper_roll)
         schedule_paper_roll()
-
-        def _run_brain_swing_tick():
-            def wrapper():
-                try:
-                    from app.services.brain_strategy_orchestrator import run_brain_tick
-                    run_brain_tick(triggered_by='scheduler')
-                except Exception as e:
-                    logger.error(f"[BRAIN] tick 调度异常: {e}", exc_info=True)
-            threading.Thread(target=wrapper, daemon=True, name="BrainSwingTick").start()
-
-        schedule.every(15).seconds.do(_run_brain_swing_tick)
-        logger.info("  ✓ brain_swing (REQ-BRAIN) - 每15s轮询一批5币，发现即开")
-
-        logger.info("  ✓ deepseek explore/predict 已下线，不再调度开仓")
-
-        # 中线做多/做空 v2（量化扫描，非 LLM）
-        def _run_midline_swing():
-            def wrapper():
-                try:
-                    from app.services.midline_explore_worker import run_all_midline_scheduled
-                    run_all_midline_scheduled(triggered_by='scheduler')
-                except Exception as e:
-                    logger.error(f"[中线策略] 调度异常: {e}", exc_info=True)
-            threading.Thread(target=wrapper, daemon=True, name="MidlineSwing").start()
-
-        schedule.every(15).minutes.do(_run_midline_swing)
-        logger.info("  ✓ midline_swing v2 - 每15min轮询市值前100破位机会")
+        logger.info("  ✓ 模拟滚仓已启动，每 20 秒检查一次行情")
 
         # DeepSeek 持仓顾问 - 监管模拟仓；scheduler 每 15min tick
         def _run_deepseek_position_advisor():
@@ -1646,8 +1616,6 @@ class UnifiedDataScheduler:
             threading.Thread(target=_run, daemon=True, name=f"PredictCatchup_{name}").start()
 
         _launch_ai_init_task("DeepSeekBig4", "app.services.big4_comprehensive_analyzer", "run_big4_analysis_round_deepseek", 95)
-        _launch_ai_init_task("BrainSwing", "app.services.brain_strategy_orchestrator", "run_brain_tick", 75)
-        logger.info("  ✓ scheduler_init: BrainSwing tick +75s；DeepSeek 探索/预测已下线")
 
         def _launch_rating_catchup(delay_s: int = 60):
             def _run():
