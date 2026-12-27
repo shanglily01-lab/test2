@@ -85,11 +85,6 @@ MIDLINE_SOURCE_MAP: Dict[Tuple[str, str], str] = {
     ("", "short"): "midline_short",
 }
 
-MIDLINE_KILL_SWITCH: Dict[str, str] = {
-    "midline_long": "midline_long_enabled",
-    "midline_short": "midline_short_enabled",
-}
-
 
 def is_midline_source(source: str) -> bool:
     """含 v2 + 旧四路（存量仓仍按中线规则管理）."""

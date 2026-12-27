@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Breakout opportunity local smoke tests; --worker runs one round."""
+"""Offline breakout and position-management checks. Use --db for a read-only scan."""
 from __future__ import annotations
 
 import argparse
@@ -432,10 +432,7 @@ def test_midline_market_follow_breakouts() -> None:
     assert midline_uses_market_entry("A1") is True
     assert midline_uses_market_entry("A2") is False
     assert "force_market" in signature(create_paper_limit_order).parameters
-    worker = (ROOT / "app/services/midline_explore_worker.py").read_text(encoding="utf-8")
     scanner = (ROOT / "app/services/midline_swing_scanner.py").read_text(encoding="utf-8")
-    if "force_market=use_market" not in worker or "use_market = midline_uses_market_entry" not in worker:
-        _fail("中线 worker 未对 A1/C1/C3/B2 走市价")
     if "follow_breakout=True" not in scanner:
         _fail("中线扫描未对 C3 启用破位跟风")
     if "big4_not_long_blocks_C3" in scanner or "big4_long_blocks_short" in scanner:
@@ -531,10 +528,6 @@ def test_ai_trail_for_midline() -> None:
     assert uses_structure_swing_hold("midline_long")
     assert _uses_structure_swing("midline_short")
     assert midline_hold_hours("C3") == 4.0
-    worker = (ROOT / "app/services/midline_explore_worker.py").read_text(encoding="utf-8")
-    assert "planned_close_time=None" in worker
-    assert "take_profit_pct=None" in worker
-    assert "sl_pct = None" in worker
     mon = (ROOT / "app/services/position_sl_tp_monitor.py").read_text(encoding="utf-8")
     assert "check_structure_swing_exit" in mon
     assert "check_midline_hold_exits" not in mon
@@ -542,7 +535,6 @@ def test_ai_trail_for_midline() -> None:
         (ROOT / "app/services/structure_swing_exit.py").read_text(encoding="utf-8")
     )
     assert "check_midline_max_loss_usd" in mon
-    assert "skipped_follow_cap" in worker
     _ok("midline holds to structure point then locks leftover profit")
 
 
@@ -619,15 +611,6 @@ def test_hold_advisor_includes_midline() -> None:
     _ok("DeepSeek hold advisor uses structure swing rubric for midline")
 
 
-def test_run_summary_zh() -> None:
-    print("[3e] run summary")
-    from app.services.midline_explore_worker import _format_run_summary
-
-    s = _format_run_summary(260, 5, 3, "long", "LONG", rejected=100)
-    assert "config" in s and "5" in s and "3" in s and "LONG" in s
-    _ok(s)
-
-
 def test_db_and_scan() -> None:
     print("[4] DB + config.yaml scan (read-only)")
     import pymysql
@@ -646,17 +629,9 @@ def test_db_and_scan() -> None:
         conn.close()
 
 
-def test_worker_dry() -> None:
-    print("[5] worker (manual, may skip if kill switch=0)")
-    from app.services.midline_explore_worker import run_midline_round
-    run_id = run_midline_round(source="midline_long", triggered_by="manual")
-    _ok(f"run_id={run_id}")
-
-
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", action="store_true", help="run DB scan")
-    ap.add_argument("--worker", action="store_true", help="run one manual round")
     args = ap.parse_args()
 
     test_imports()
@@ -668,11 +643,8 @@ def main() -> None:
     test_ai_trail_for_midline()
     test_entry_signal_labels()
     test_hold_advisor_includes_midline()
-    test_run_summary_zh()
     if args.db:
         test_db_and_scan()
-    if args.worker:
-        test_worker_dry()
     print("\nALL PASSED")
 
 

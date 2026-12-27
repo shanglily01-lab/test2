@@ -42,7 +42,9 @@ def main() -> None:
         ok("旧方法名 _calculate_liquidation_price 会 AttributeError（与线上失败一致）")
 
     # 2) 取一笔真实 PENDING 限价单做预检（不写库）
-    conn = pymysql.connect(**cfg, cursorclass=pymysql.cursors.DictCursor, connect_timeout=10)
+    read_config = dict(cfg, cursorclass=pymysql.cursors.DictCursor, connect_timeout=10,
+                       init_command="SET SESSION TRANSACTION READ ONLY")
+    conn = pymysql.connect(**read_config)
     with conn.cursor() as cur:
         cur.execute(
             """

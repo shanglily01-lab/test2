@@ -1,8 +1,4 @@
-"""Shared explore/universe helpers (neutral).
-
-Historically lived in gemini_swan_worker.py. Used by DeepSeek explore/predict,
-explore_worker_impl, and legacy swan/Gemini paths.
-"""
+"""Universe selection helpers used by the Big4 market analysis."""
 from __future__ import annotations
 
 from app.services.securities_filter import is_security

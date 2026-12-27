@@ -474,8 +474,6 @@ async function loadAll() {
             setToggle('usdtToggle', d.usdt_futures_enabled);
             setToggle('liveToggle', d.live_trading_enabled);
             setToggle('liveCloseToggle', d.live_close_enabled !== false);
-            setToggle('deepseekExploreToggle', d.deepseek_explore_enabled);
-            setToggle('deepseekPredictToggle', d.deepseek_predict_enabled);
             setToggle('positionAdvisorToggle', d.position_advisor_enabled !== false);
             setToggle('smartExitToggle', d.smart_exit_enabled);
             setToggle('liveWhitelistToggle', d.live_whitelist_enabled !== false);
@@ -514,8 +512,6 @@ async function save(type) {
             usdt_futures_enabled: getToggle('usdtToggle'),
             live_trading_enabled: getToggle('liveToggle'),
             live_close_enabled:   getToggle('liveCloseToggle'),
-            deepseek_explore_enabled: getToggle('deepseekExploreToggle'),
-            deepseek_predict_enabled: getToggle('deepseekPredictToggle'),
             position_advisor_enabled: getToggle('positionAdvisorToggle'),
             smart_exit_enabled: getToggle('smartExitToggle'),
             live_whitelist_enabled: getToggle('liveWhitelistToggle'),
@@ -582,7 +578,7 @@ async function initLock() {
 }
 
 // 绑定所有 toggle 点击事件
-['usdtToggle','liveToggle','liveCloseToggle','deepseekExploreToggle','deepseekPredictToggle','uCoinStyleToggle','positionAdvisorToggle','smartExitToggle','liveWhitelistToggle','spotTradingToggle','spotLiveToggle'].forEach(id => bindToggle(id, 'services'));
+['usdtToggle','liveToggle','liveCloseToggle','positionAdvisorToggle','smartExitToggle','liveWhitelistToggle','spotTradingToggle','spotLiveToggle'].forEach(id => bindToggle(id, 'services'));
 ['longToggle','shortToggle'].forEach(id => bindToggle(id, 'direction', updateDirectionSummary));
 bindToggle('big4Toggle', 'big4');
 

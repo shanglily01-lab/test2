@@ -1,3 +1,5 @@
+> 旧版说明：超级大脑、中线破位和 AI 探索预测的自动开仓、手动执行及专属页面已下线。旧文件名和操作步骤仅供历史对照。当前模拟交易见 [模拟滚仓](PAPER_ROLL_ZH.md)。
+
 # 超级大脑与破位策略逻辑复查
 
 > **已过时（2026-08-16）**。现行操作说明见 [`BRAIN_AND_BREAKOUT_OPERATOR_ZH.md`](./BRAIN_AND_BREAKOUT_OPERATOR_ZH.md)；条款以 `REQUIREMENTS_LOGIC_ZH.md` §7.2 / §7.3 为准。本文保留仅作历史复查。

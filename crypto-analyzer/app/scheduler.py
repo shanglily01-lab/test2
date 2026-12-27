@@ -1298,7 +1298,6 @@ class UnifiedDataScheduler:
             refresh_market_snapshot,
             refresh_market_movers,
             refresh_candidate_pool,
-            refresh_explore_prepared_only,
             refresh_position_stats,
             sync_settings_cache,
         )
@@ -1314,14 +1313,6 @@ class UnifiedDataScheduler:
         # 候选交易对池 (含 K 线叙事) — 每 6 分钟
         schedule.every(6).minutes.do(lambda: _run_cache_task(refresh_candidate_pool))
         logger.info("  ✓ candidate_pool_snapshot - 每 6 分钟 (后台线程)")
-
-        # 探索/战术共用 universe — 每 15 分钟，仅组装 (~35s)，不重复全量候选池
-        schedule.every(15).minutes.do(
-            lambda: _run_cache_task(refresh_explore_prepared_only)
-        )
-        logger.info(
-            "  ✓ explore_prepared_snapshot - 每 15 分钟 (全 Gemini/DeepSeek 策略只读)"
-        )
 
         # 持仓统计 - 每30分钟
         schedule.every(30).minutes.do(lambda: _run_cache_task(refresh_position_stats))
@@ -1498,7 +1489,6 @@ class UnifiedDataScheduler:
                 refresh_market_snapshot,
                 refresh_market_movers,
                 refresh_candidate_pool,
-                refresh_explore_shared_data,
                 refresh_position_stats,
                 sync_settings_cache,
             )
@@ -1511,8 +1501,8 @@ class UnifiedDataScheduler:
                 refresh_market_snapshot()
                 logger.info("[data_cache] 首次刷新 settings_cache (后台)...")
                 sync_settings_cache()
-                logger.info("[data_cache] 首次刷新 candidate_pool + explore_prepared (后台)...")
-                refresh_explore_shared_data(force_candidate_pool=True)
+                logger.info("[data_cache] 首次刷新 candidate_pool (后台)...")
+                refresh_candidate_pool()
                 logger.info("[data_cache] 首次刷新 position_stats_snapshot (后台)...")
                 refresh_position_stats()
                 logger.info("[data_cache] 首次刷新完成")
@@ -1557,38 +1547,10 @@ class UnifiedDataScheduler:
         # 设置定时任务
         self.schedule_tasks()
 
-        def _realign_ai_next_due():
-            try:
-                from app.utils.config_loader import get_db_config
-                from app.services.ai_predict_schedule import realign_stale_next_due_slots
-                import pymysql
-
-                db_cfg = get_db_config()
-                conn = pymysql.connect(
-                    host=db_cfg["host"],
-                    port=int(db_cfg.get("port", 3306)),
-                    user=db_cfg["user"],
-                    password=db_cfg["password"],
-                    database=db_cfg["database"],
-                    charset="utf8mb4",
-                    cursorclass=pymysql.cursors.DictCursor,
-                )
-                try:
-                    n = realign_stale_next_due_slots(conn)
-                    if n:
-                        conn.commit()
-                        logger.info(f"[AI调度校正] 已修正 {n} 个 stale next_due (对齐 max_hold_hours 周期)")
-                finally:
-                    conn.close()
-            except Exception as e:
-                logger.warning(f"[AI调度校正] 跳过: {e}")
-
-        _realign_ai_next_due()
-
         # 首次采集 — 后台线程执行, 不阻塞 schedule 主循环
         self._run_async_in_thread(self.run_initial_collection)
 
-        # AI 首次启动 — 各任务独立线程触发 (探索错峰, 避免同时打爆 kline_data)
+        # 首次启动时异步更新 Big4 行情分析
         def _launch_ai_init_task(name, module_path, func_name, delay_s: int = 15):
             """在独立后台线程执行一次 AI 初始化任务."""
             def _run():
@@ -1602,18 +1564,6 @@ class UnifiedDataScheduler:
                 except Exception as e:
                     logger.error(f"[{name}] 初始化运行失败: {e}", exc_info=True)
             threading.Thread(target=_run, daemon=True, name=f"AIInit_{name}").start()
-
-        def _launch_predict_catchup(name: str, module_path: str, func_name: str, delay_s: int):
-            def _run():
-                import time
-                time.sleep(delay_s)
-                try:
-                    import importlib
-                    mod = importlib.import_module(module_path)
-                    getattr(mod, func_name)(triggered_by='scheduler')
-                except Exception as e:
-                    logger.error(f"[{name}] 启动补跑检查失败: {e}", exc_info=True)
-            threading.Thread(target=_run, daemon=True, name=f"PredictCatchup_{name}").start()
 
         _launch_ai_init_task("DeepSeekBig4", "app.services.big4_comprehensive_analyzer", "run_big4_analysis_round_deepseek", 95)
 

@@ -606,8 +606,6 @@
                 setToggle('usdtToggle', svc.usdt_futures_enabled !== false);
 
                 // 策略开关
-                setToggle('deepseekExploreToggle', !!svc.deepseek_explore_enabled);
-                setToggle('deepseekPredictToggle', !!svc.deepseek_predict_enabled);
                 setToggle('positionAdvisorToggle', svc.position_advisor_enabled !== false);
                 setToggle('openAdvisorToggle', svc.open_advisor_enabled !== false);
                 setToggle('smartExitToggle', !!svc.smart_exit_enabled);
@@ -787,28 +785,6 @@
                     allow_short: enabled
                 });
                 showToast('做空方向已' + (enabled ? '开启' : '关闭'), false);
-            } catch (err) {
-                showToast('保存失败: ' + err.message, true);
-                return false;
-            }
-        });
-
-        // DeepSeek 探索
-        bindToggle('deepseekExploreToggle', async function (enabled) {
-            try {
-                await apiPut('/trading-services', { deepseek_explore_enabled: enabled });
-                showToast('DeepSeek 探索已' + (enabled ? '开启' : '关闭'), false);
-            } catch (err) {
-                showToast('保存失败: ' + err.message, true);
-                return false;
-            }
-        });
-
-        // DeepSeek 预测
-        bindToggle('deepseekPredictToggle', async function (enabled) {
-            try {
-                await apiPut('/trading-services', { deepseek_predict_enabled: enabled });
-                showToast('DeepSeek 预测已' + (enabled ? '开启' : '关闭'), false);
             } catch (err) {
                 showToast('保存失败: ' + err.message, true);
                 return false;

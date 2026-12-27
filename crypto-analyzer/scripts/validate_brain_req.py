@@ -211,18 +211,6 @@ def test_trend_helpers() -> None:
     _ok("trend_side")
 
 
-def test_winrate_forward() -> None:
-    from app.services.brain_winrate import _forward_win, _direction_at
-
-    closes = [100.0 + i for i in range(20)]
-    assert _forward_win(closes, 5, "LONG", 4) is True
-    assert _forward_win(closes, 5, "SHORT", 4) is False
-    # direction with enough lookback of flat then rise — just smoke
-    side = _direction_at([100.0] * 10 + [100.0 + i for i in range(20)], 25, 10)
-    assert side in ("LONG", "SHORT", "FLAT")
-    _ok("winrate helpers")
-
-
 def test_ds_auto_open_available() -> None:
     """DeepSeek 探索/预测模块已下线，不再自动开仓。"""
     for rel in (
@@ -304,19 +292,6 @@ def test_brain_skip_open_advisor() -> None:
         _fail("paper_open_gate 未过 allow_long/allow_short 方向开关")
     else:
         _ok("paper_open_gate brain_skip_advisor")
-    orch = (ROOT / "app/services/brain_strategy_orchestrator.py").read_text(encoding="utf-8")
-    if "skip_open_advisor=True" not in orch:
-        _fail("orchestrator 未 skip_open_advisor")
-    else:
-        _ok("orchestrator skip_open_advisor")
-    if "_open_brain_entry" not in orch:
-        _fail("orchestrator 缺少 _open_brain_entry")
-    else:
-        _ok("orchestrator _open_brain_entry")
-    if "BRAIN_STRATEGIC_CLOSE_ENABLED" not in orch:
-        _fail("orchestrator 未接入战略平仓开关")
-    else:
-        _ok("orchestrator strategic close gated")
     from app.services.open_advisor_routing import should_use_deepseek_hold_advisor
     assert should_use_deepseek_hold_advisor("brain_swing") is True
     assert should_use_deepseek_hold_advisor("deepseek_explore") is True
@@ -436,59 +411,6 @@ def test_brain_skip_open_advisor() -> None:
         _fail("brain_trail_exit 缺 5m_adverse")
     else:
         _ok("brain_trail_exit")
-    orch2 = (ROOT / "app/services/brain_strategy_orchestrator.py").read_text(encoding="utf-8")
-    if "evaluate_brain_risk_params" not in orch2 or "rows_15m=" not in orch2:
-        _fail("orchestrator 未接 brain_risk_params / rows_15m")
-    else:
-        _ok("orchestrator risk_params")
-
-    if (
-        "big4_short_blocks_long" in orch2
-        or "short_needs_big4_short" in orch2
-        or "_strong_token_short_override" in orch2
-    ):
-        _fail("orchestrator 未完整接入 A2/C1 受控补空门控")
-    else:
-        _ok("orchestrator controlled short gates")
-
-    from app.services.brain_strategy_orchestrator import _fast_event_winprob_allowed
-    c3 = {
-        "playbook": "C3",
-        "signals": ["h1_breakout_up", "impulse_up"],
-    }
-    ok_fast, reason_fast = _fast_event_winprob_allowed("LONG", c3, 0.56, 0.52)
-    assert not ok_fast and reason_fast == "not_structure_book"
-    b3 = {
-        "playbook": "B3",
-        "signals": ["exhaustion_up", "long_upper_wick"],
-    }
-    ok_b3, reason_b3 = _fast_event_winprob_allowed("SHORT", b3, 0.52, 0.40)
-    assert ok_b3 and reason_b3 == "structure_winprob_waived", (ok_b3, reason_b3)
-    bare_b3 = {"playbook": "B3", "signals": []}
-    assert _fast_event_winprob_allowed("SHORT", bare_b3, 0.40, 0.40)[0] is False
-    c1 = {"playbook": "C1", "signals": ["break_support", "impulse_down"]}
-    ok_c1, reason_c1 = _fast_event_winprob_allowed("SHORT", c1, 0.70, 0.42)
-    assert ok_c1 and reason_c1 == "structure_winprob_waived"
-    a1_wp = {
-        "playbook": "A1",
-        "confirmed": True,
-        "edge_score": 0.93,
-        "signals": ["1h_trend_high_pullback", "ema_bull_align"],
-        "features": {"trend_high_pullback_1h": True, "h1_side": "LONG"},
-    }
-    ok_a1, reason_a1 = _fast_event_winprob_allowed("LONG", a1_wp, 0.4146, 0.50)
-    assert not ok_a1 and reason_a1 == "not_structure_book", (ok_a1, reason_a1)
-    _ok("structure book waives winprob")
-
-    orch2 = (ROOT / "app/services/brain_strategy_orchestrator.py").read_text(encoding="utf-8")
-    if "compute_pullback_entry" not in orch2:
-        _fail("orchestrator 未接入回调买入点")
-    elif "rows_1h=" not in orch2:
-        _fail("orchestrator 未接入 1h 回调入场")
-    elif "auto_open_allowed" not in orch2:
-        _fail("orchestrator 未接入多空剧本门")
-    else:
-        _ok("orchestrator pullback entry")
 
 
 def test_brain_risk_params() -> None:
@@ -632,25 +554,6 @@ def test_scheduler_brain() -> None:
         _fail("scheduler 仍在调度已下线的 DeepSeek 探索/预测")
     else:
         _ok("scheduler DeepSeek explore/predict offline")
-
-
-def test_tick_config() -> None:
-    from app.services.brain_config import (
-        BRAIN_TICK_BATCH_SIZE,
-        BRAIN_TICK_INTERVAL_SECONDS,
-    )
-    assert BRAIN_TICK_BATCH_SIZE == 5
-    assert BRAIN_TICK_INTERVAL_SECONDS == 15
-    from app.services.brain_strategy_orchestrator import get_brain_live_status, run_brain_tick
-    snap = get_brain_live_status()
-    assert snap.get("batch_size") == 5
-    assert callable(run_brain_tick)
-    orch = (ROOT / "app/services/brain_strategy_orchestrator.py").read_text(encoding="utf-8")
-    if "load_brain_universe" not in orch:
-        _fail("BRAIN 未改扫市值前300")
-    else:
-        _ok("BRAIN universe market-cap top 300")
-    _ok("tick config + live status")
 
 
 def test_market_regime_page_uses_brain_gates() -> None:
@@ -967,18 +870,6 @@ def test_playbook_failed_retest_is_short() -> None:
     _ok("prior high then lower high is B3 SHORT, not A1; reject K still opens")
 
 
-def test_directional_gate() -> None:
-    from app.services.brain_winrate import directional_open_allowed
-
-    ok, reason = directional_open_allowed("LONG", 0.60, 0.50)
-    assert ok, reason
-    ok2, reason2 = directional_open_allowed("LONG", 0.56, 0.54)
-    assert not ok2 and "rel_edge" in reason2
-    ok3, _ = directional_open_allowed("SHORT", 0.40, 0.58)
-    assert ok3
-    _ok("directional_open_allowed")
-
-
 def test_brain_market_regime() -> None:
     from app.services.brain_market_regime import (
         BEAR_TREND,
@@ -1250,7 +1141,7 @@ def test_brain_market_regime() -> None:
     _ok("brain_market_regime")
 
 
-def test_orchestrator_syntax() -> None:
+def test_shared_modules_syntax() -> None:
     for rel in (
         "app/services/brain_config.py",
         "app/services/brain_market_regime.py",
@@ -1258,10 +1149,7 @@ def test_orchestrator_syntax() -> None:
         "app/services/brain_trail_exit.py",
         "app/services/brain_wick.py",
         "app/services/brain_market_analyzer.py",
-        "app/services/brain_winrate.py",
         "app/services/brain_playbook.py",
-        "app/services/brain_opportunity_store.py",
-        "app/services/brain_strategy_orchestrator.py",
         "app/services/entry_timing.py",
         "app/services/structure_swing_exit.py",
         "app/services/position_sl_tp_monitor.py",
@@ -2091,10 +1979,6 @@ def test_structure_swing_exit() -> None:
     )
     assert cover.ready is True, cover
     assert cover.status == "bounce_low_ready", cover
-    orch = (ROOT / "app/services/brain_strategy_orchestrator.py").read_text(encoding="utf-8")
-    assert "planned_close_time=None" in orch
-    assert "take_profit_pct=None" in orch
-    assert "stop_loss_pct=None" in orch
     _ok("structure swing sells the high, then locks leftover profit")
 
 
@@ -2419,16 +2303,13 @@ def main() -> int:
     test_imports_and_config()
     test_wick()
     test_trend_helpers()
-    test_winrate_forward()
     test_playbook_classify()
     test_playbook_impulse_c3()
     test_playbook_bounce_is_not_a1()
     test_playbook_real_pullback_still_a1()
     test_playbook_pullback_then_bounce_still_a1()
     test_playbook_failed_retest_is_short()
-    test_directional_gate()
     test_brain_market_regime()
-    test_tick_config()
     test_market_regime_page_uses_brain_gates()
     test_ds_auto_open_available()
     test_paper_limit_brain_force()
@@ -2437,7 +2318,7 @@ def main() -> int:
     test_brain_skip_open_advisor()
     test_brain_risk_params()
     test_scheduler_brain()
-    test_orchestrator_syntax()
+    test_shared_modules_syntax()
     test_entry_timing_pullback()
     test_entry_timing_exhaustion_short()
     test_entry_timing_c1_follow()
