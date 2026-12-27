@@ -5,7 +5,7 @@ import json
 import logging
 import math
 import os
-import sqlite3
+from functools import lru_cache
 import time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -279,9 +279,29 @@ _worker = threading.Lock()
 log = logging.getLogger(__name__)
 
 
+class StorageUnavailable(RuntimeError):
+    """Wallet storage failure must not prevent the web app from starting."""
+
+
+@lru_cache(maxsize=1)
+def sqlite_driver():
+    # Some self-built Linux Python installations omit the _sqlite3 extension.
+    try:
+        import sqlite3
+    except ImportError:
+        try:
+            import pysqlite3 as sqlite3
+        except ImportError as exc:
+            raise StorageUnavailable(
+                "SQLite unavailable. Install pysqlite3-binary in the service virtualenv."
+            ) from exc
+    return sqlite3
+
+
 def connect():
+    sqlite3 = sqlite_driver()
     DB.parent.mkdir(exist_ok=True)
-    con = sqlite3.connect(DB, timeout=5)
+    con = sqlite3.connect(str(DB), timeout=5)
     con.execute('CREATE TABLE IF NOT EXISTS paper (id INTEGER PRIMARY KEY, payload TEXT)')
     con.execute('CREATE TABLE IF NOT EXISTS trades (id INTEGER PRIMARY KEY, payload TEXT)')
     return con
@@ -339,7 +359,7 @@ def tick():
         with closing(connect()) as con:
             try:
                 con.execute('BEGIN IMMEDIATE')
-            except sqlite3.OperationalError as exc:
+            except sqlite_driver().OperationalError as exc:
                 if 'locked' in str(exc):
                     return
                 raise
@@ -373,6 +393,8 @@ def tick():
             tmp = STATUS.with_suffix('.tmp.'+str(os.getpid()))
             tmp.write_text(json.dumps(snapshot(state),ensure_ascii=False,indent=2),encoding='utf8')
             tmp.replace(STATUS)
+    except StorageUnavailable as exc:
+        log.error("Paper roll disabled: %s", exc)
     finally:
         _worker.release()
 

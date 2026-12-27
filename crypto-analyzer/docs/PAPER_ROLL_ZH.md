@@ -19,3 +19,13 @@ python -m uvicorn app.paper_roll_app:app --host 127.0.0.1 --port 9020
 从 config.yaml 前 300 个交易对中筛选。BTC、ETH 和目标交易对最后完整 UTC 日收盘相对 7 日均线同向。只读完整数据，以 15 分钟 K 线聚合 1H。此前两段 6 小时高低点同向，随后 3 小时逆向回调或反弹。信号小时影线至少 30%，收盘靠有利方向 40% 区域，成交量达到前 20 小时均量，24 小时估算成交额至少 1000 万 U。排除信号小时和此前回调的 3 小时，取再之前 24 小时的极值作盈利空间参考。下一小时内首次 5 分钟收盘突破此前半小时高低点，空间至少 1.8R，按空间、成交额排序。以次根开盘加滑点模拟成交。程序等待交易 K 线收盘后按事件顺序记账，行情库入库延迟会推迟显示。
 
 结构止损在信号极值外加收盘价的 0.1%，初始风险距离为 R，2R 止盈，达到 1R 后下一根移动到开仓价。满 2 小时未浮盈即退出，最长 24 小时。单边手续费 0.04%，单边滑点 0.05%，整点用历史结算费率和标记价格核算资金费。以 1% 维持保证金率近似，1 分钟标记价格检测，5 分钟内触及强平优先，其次止损。不能还原真实盘口、逐档保证金和撮合先后。
+
+## Linux 缺少 _sqlite3 时
+
+主站与行情调度可独立启动。若 Python 没有自带 SQLite 扩展，滚仓接口返回 503。使用服务的虚拟环境安装备用驱动，沿用同一份 SQLite 账本。
+
+```bash
+venv/bin/python -m pip install --only-binary=:all: pysqlite3-binary
+venv/bin/python -c "from app.services.paper_roll import sqlite_driver; print(sqlite_driver().sqlite_version)"
+sudo systemctl restart crypto-scheduler crypto-app-main
+```

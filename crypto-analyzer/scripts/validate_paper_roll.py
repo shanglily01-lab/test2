@@ -55,6 +55,27 @@ class Checks(unittest.TestCase):
         self.assertTrue(p.eligible(s,T+86400,'TEST'))
 
 
+    def test_missing_sqlite_is_isolated(self):
+        import sys
+        from unittest.mock import patch
+        from app.services import paper_roll as service
+        from app.api.paper_roll_api import require_storage
+        from fastapi import HTTPException
+
+        service.sqlite_driver.cache_clear()
+        self.addCleanup(service.sqlite_driver.cache_clear)
+        with patch.dict(sys.modules, {'sqlite3': None, 'pysqlite3': None}):
+            with self.assertRaises(HTTPException) as error:
+                require_storage()
+            self.assertEqual(error.exception.status_code, 503)
+            with self.assertLogs(service.log, level='ERROR'):
+                service.tick()
+            self.assertFalse(service._worker.locked())
+        driver = service.sqlite_driver()
+        service.sqlite_driver.cache_clear()
+        with patch.dict(sys.modules, {'sqlite3': None, 'pysqlite3': driver}):
+            self.assertIs(service.sqlite_driver(), driver)
+
     def test_pause_persists_and_preserves_position(self):
         from tempfile import TemporaryDirectory
         from unittest.mock import patch
