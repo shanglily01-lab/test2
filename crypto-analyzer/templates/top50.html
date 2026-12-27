@@ -66,7 +66,6 @@
           <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-lg">search</span>
           <input id="search-input" type="text" placeholder="搜索交易对..." oninput="filterTable()" class="w-full bg-[#0d1117] border border-gray-800 rounded-lg pl-10 pr-4 py-1.5 text-sm focus:outline-none focus:border-[#49f4c8] text-gray-200"/>
         </div>
-      <button onclick="refreshDaily()" class="p-2 text-gray-400 hover:text-[#49f4c8] transition-all" title="按规则重算 Top50 + 白名单/黑名单"><span class="material-symbols-outlined">sync</span></button>
         <button onclick="loadData()" class="p-2 text-gray-400 hover:text-[#49f4c8] transition-all" title="刷新页面数据"><span class="material-symbols-outlined">refresh</span></button>
       </div>
     </div>
@@ -130,11 +129,10 @@
               <th class="sortable px-4 py-3 text-right" onclick="sortBy('avg_pnl_per_trade')">均盈/均亏</th>
               <th class="sortable px-4 py-3 text-right" onclick="sortBy('profit_factor')">盈亏比</th>
               <th class="sortable px-4 py-3 text-right" onclick="sortBy('rank_score')">评分</th>
-              <th class="px-4 py-3 text-right">操作</th>
             </tr>
           </thead>
           <tbody id="top50-tbody">
-            <tr><td colspan="10" class="px-6 py-12 text-center text-gray-500">加载中...</td></tr>
+            <tr><td colspan="9" class="px-6 py-12 text-center text-gray-500">加载中...</td></tr>
           </tbody>
         </table>
       </div>
@@ -192,11 +190,10 @@
               <th class="sortable-wl px-4 py-3 text-right" onclick="sortWlBy('avg_pnl_per_trade')">均盈/均亏</th>
               <th class="sortable-wl px-4 py-3 text-right" onclick="sortWlBy('profit_factor')">盈亏比</th>
               <th class="sortable-wl px-4 py-3 text-left" onclick="sortWlBy('reason')">备注</th>
-              <th class="px-4 py-3 text-right">操作</th>
             </tr>
           </thead>
           <tbody id="whitelist-tbody">
-            <tr><td colspan="10" class="px-6 py-12 text-center text-gray-500">加载中...</td></tr>
+            <tr><td colspan="9" class="px-6 py-12 text-center text-gray-500">加载中...</td></tr>
           </tbody>
         </table>
       </div>
@@ -251,11 +248,10 @@
               <th class="sortable-ls px-4 py-3 text-right" onclick="sortLsBy('avg_pnl_per_trade')">均盈/均亏</th>
               <th class="sortable-ls px-4 py-3 text-right" onclick="sortLsBy('profit_factor')">盈亏比</th>
               <th class="sortable-ls px-4 py-3 text-left" onclick="sortLsBy('reason')">触发规则</th>
-              <th class="px-4 py-3 text-right">操作</th>
             </tr>
           </thead>
           <tbody id="losers-tbody">
-            <tr><td colspan="10" class="px-6 py-12 text-center text-gray-500">加载中...</td></tr>
+            <tr><td colspan="9" class="px-6 py-12 text-center text-gray-500">加载中...</td></tr>
           </tbody>
         </table>
       </div>
@@ -322,29 +318,10 @@ function setPageTab(tab) {
   }
 }
 
-async function refreshDaily() {
-  var ok = await showConfirm('立即重算 Top50 榜单与白名单/L3 评级？（约 30~60 秒）', {
-    title: '盈亏日终更新',
-    confirmText: '开始更新',
-    type: 'info'
-  });
-  if (!ok) return;
-  try {
-    showToast('正在按规则更新 Top50 与白名单/黑名单…', 'info');
-    var resp = await fetch('/api/top50/refresh', { method: 'POST', headers: authHeaders() });
-    var json = await resp.json();
-    if (!json.success) throw new Error(json.detail || json.error || '更新失败');
-    showToast(json.message || '更新完成', 'success');
-    await loadData();
-  } catch (e) {
-    showToast('更新失败: ' + e.message, 'error');
-  }
-}
-
 async function loadData() {
-  document.getElementById('top50-tbody').innerHTML = '<tr><td colspan="10" class="px-6 py-12 text-center text-gray-500">加载中...</td></tr>';
-  document.getElementById('whitelist-tbody').innerHTML = '<tr><td colspan="10" class="px-6 py-12 text-center text-gray-500">加载中...</td></tr>';
-  document.getElementById('losers-tbody').innerHTML = '<tr><td colspan="10" class="px-6 py-12 text-center text-gray-500">加载中...</td></tr>';
+  document.getElementById('top50-tbody').innerHTML = '<tr><td colspan="9" class="px-6 py-12 text-center text-gray-500">加载中...</td></tr>';
+  document.getElementById('whitelist-tbody').innerHTML = '<tr><td colspan="9" class="px-6 py-12 text-center text-gray-500">加载中...</td></tr>';
+  document.getElementById('losers-tbody').innerHTML = '<tr><td colspan="9" class="px-6 py-12 text-center text-gray-500">加载中...</td></tr>';
   try {
     var resp = await fetch('/api/top50', { headers: authHeaders() });
     var json = await resp.json();
@@ -371,9 +348,9 @@ async function loadData() {
     renderWhitelist();
     if (/^level[123]$/.test(_currentTab)) renderLosers();
   } catch(e) {
-    document.getElementById('top50-tbody').innerHTML = '<tr><td colspan="10" class="px-6 py-12 text-center text-red-400">' + e.message + '</td></tr>';
-    document.getElementById('whitelist-tbody').innerHTML = '<tr><td colspan="10" class="px-6 py-12 text-center text-red-400">' + e.message + '</td></tr>';
-    document.getElementById('losers-tbody').innerHTML = '<tr><td colspan="10" class="px-6 py-12 text-center text-red-400">' + e.message + '</td></tr>';
+    document.getElementById('top50-tbody').innerHTML = '<tr><td colspan="9" class="px-6 py-12 text-center text-red-400">' + e.message + '</td></tr>';
+    document.getElementById('whitelist-tbody').innerHTML = '<tr><td colspan="9" class="px-6 py-12 text-center text-red-400">' + e.message + '</td></tr>';
+    document.getElementById('losers-tbody').innerHTML = '<tr><td colspan="9" class="px-6 py-12 text-center text-red-400">' + e.message + '</td></tr>';
   }
 }
 
@@ -505,7 +482,7 @@ function renderWhitelist() {
   document.getElementById('wl-table-count').textContent = rows.length + ' / ' + _wlData.length + ' 条';
 
   if (rows.length === 0) {
-    document.getElementById('whitelist-tbody').innerHTML = '<tr><td colspan="10" class="px-6 py-12 text-center text-gray-500">暂无白名单数据</td></tr>';
+    document.getElementById('whitelist-tbody').innerHTML = '<tr><td colspan="9" class="px-6 py-12 text-center text-gray-500">暂无白名单数据</td></tr>';
     return;
   }
 
@@ -539,7 +516,6 @@ function renderWhitelist() {
       '  <td class="px-4 py-3 text-right font-mono text-xs ' + avgCls + '">' + avgStr + '</td>',
       '  <td class="px-4 py-3 text-right font-mono text-xs ' + pfCls + '">' + pfStr + '</td>',
       '  <td class="px-4 py-3 text-left text-xs text-gray-500 max-w-[160px] truncate" title="' + (r.reason || '').replace(/"/g, '&quot;') + '">' + (reason || '—') + '</td>',
-      '  <td class="px-4 py-3 text-right"><button onclick="addToBlacklist(\'' + r.symbol.replace(/'/g, "\\'") + '\')" class="text-[10px] px-2 py-1 rounded border border-gray-700 text-gray-500 hover:border-red-500 hover:text-red-400 transition-all font-mono">加入黑名单</button></td>',
       '</tr>'
     ].join('\n');
   }).join('\n');
@@ -581,7 +557,7 @@ function renderLosers() {
   document.getElementById('ls-table-count').textContent = rows.length + ' / ' + _lsData.length + ' 条';
 
   if (rows.length === 0) {
-    document.getElementById('losers-tbody').innerHTML = '<tr><td colspan="10" class="px-6 py-12 text-center text-gray-500">' + meta.empty + '</td></tr>';
+    document.getElementById('losers-tbody').innerHTML = '<tr><td colspan="9" class="px-6 py-12 text-center text-gray-500">' + meta.empty + '</td></tr>';
     return;
   }
 
@@ -610,7 +586,6 @@ function renderLosers() {
       '  <td class="px-4 py-3 text-right font-mono text-xs text-red-400">' + avgStr + '</td>',
       '  <td class="px-4 py-3 text-right font-mono text-xs text-gray-400">' + pfStr + '</td>',
       '  <td class="px-4 py-3 text-left text-xs text-gray-500 max-w-[180px] truncate" title="' + (r.reason || '').replace(/"/g, '&quot;') + '">' + (reason || '—') + '</td>',
-      '  <td class="px-4 py-3 text-right"><button onclick="setRatingLevel(\'' + r.symbol.replace(/'/g, "\\'") + '\', 0)" class="text-[10px] px-2 py-1 rounded border border-gray-700 text-gray-500 hover:border-[#49f4c8] hover:text-[#49f4c8] transition-all font-mono">设白名单</button></td>',
       '</tr>'
     ].join('\n');
   }).join('\n');
@@ -640,7 +615,7 @@ function render() {
   document.getElementById('table-count').textContent = rows.length + ' / ' + _data.length + ' 条';
 
   if (rows.length === 0) {
-    document.getElementById('top50-tbody').innerHTML = '<tr><td colspan="10" class="px-6 py-12 text-center text-gray-500">暂无数据</td></tr>';
+    document.getElementById('top50-tbody').innerHTML = '<tr><td colspan="9" class="px-6 py-12 text-center text-gray-500">暂无数据</td></tr>';
     return;
   }
 
@@ -688,46 +663,11 @@ var wr = parseFloat(r.win_rate) || 0;
       '  <td class="px-4 py-3 text-right font-mono text-xs ' + avgCls + '">' + avgStr + '</td>',
       '  <td class="px-4 py-3 text-right font-mono text-xs ' + pfCls + '">' + pfStr + '</td>',
       '  <td class="px-4 py-3 text-right"><span class="font-mono text-xs text-gray-400">' + (r.rank_score || 0) + '</span></td>',
-      '  <td class="px-4 py-3 text-right"><button onclick="addToBlacklist(\'' + r.symbol.replace(/'/g, "\\'") + '\')" class="text-[10px] px-2 py-1 rounded border border-gray-700 text-gray-500 hover:border-red-500 hover:text-red-400 transition-all font-mono">加入黑名单</button></td>',
       '</tr>'
     ].join('\n');
   }).join('\n');
 
   document.getElementById('top50-tbody').innerHTML = html;
-}
-
-async function setRatingLevel(symbol, level) {
-  var labels = ['白名单', '黑名单1级', '黑名单2级', '黑名单3级'];
-  var ok = await showConfirm('将 ' + symbol + ' 手动设为' + labels[level] + '？', {
-    title: '手动评级',
-    confirmText: '确认',
-    type: level >= 3 ? 'danger' : (level >= 1 ? 'warning' : 'info')
-  });
-  if (!ok) return;
-  try {
-    var resp = await fetch('/api/rating/set', {
-      method: 'POST',
-      headers: authHeaders(),
-      body: JSON.stringify({ symbol: symbol, rating_level: level, reason: 'manual from pnl analysis page' })
-    });
-    var res = await resp.json();
-    if (res.success) {
-      showToast(symbol + ' 已设为' + labels[level], 'success');
-      await loadData();
-    } else {
-      showToast((res.detail || res.error || '操作失败'), 'error');
-    }
-  } catch(e) {
-    showToast('请求失败: ' + e.message, 'error');
-  }
-}
-
-async function addToBlacklistL3(symbol) {
-  return setRatingLevel(symbol, 3);
-}
-
-async function addToBlacklist(symbol) {
-  return setRatingLevel(symbol, 1);
 }
 
 document.addEventListener('DOMContentLoaded', function() {

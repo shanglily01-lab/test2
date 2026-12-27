@@ -243,55 +243,6 @@ class TradeNotifier:
             logger.warning(f"Close notify failed: {symbol}")
         return result
 
-    def notify_order_placed(
-        self,
-        symbol: str,
-        side: str,
-        quantity: float,
-        price: float,
-        order_type: str = "LIMIT",
-    ):
-        if not self.notify_open:
-            return
-
-        side_text = "BUY" if side == "BUY" else "SELL"
-        message = f"""
-📝 <b>[LIMIT ORDER] {symbol}</b>
-
-📌 Side: {side_text}
-💰 Qty: {quantity:.6f}
-💵 Limit: ${price:,.4f}
-📋 Type: {order_type}
-
-⏰ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
-"""
-        self._send_telegram(message)
-
-    def notify_order_filled(
-        self,
-        symbol: str,
-        side: str,
-        quantity: float,
-        price: float,
-        order_type: str = "LIMIT",
-    ):
-        if not self.notify_open:
-            return
-
-        side_emoji = "🟢" if side == "BUY" else "🔴"
-        side_text = "BUY" if side == "BUY" else "SELL"
-        message = f"""
-{side_emoji} <b>[FILLED] {symbol}</b>
-
-📌 Side: {side_text}
-💰 Qty: {quantity:.6f}
-💵 Price: ${price:,.4f}
-📋 Type: {order_type}
-
-⏰ {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
-"""
-        self._send_telegram(message)
-
     def notify_stop_loss_set(
         self,
         symbol: str,

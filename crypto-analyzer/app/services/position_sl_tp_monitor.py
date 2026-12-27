@@ -1203,9 +1203,9 @@ class PositionSLTPMonitor:
         """直接调用模拟盘平仓引擎，避免后台监控 HTTP 反打 FastAPI 自己。"""
         try:
             from decimal import Decimal
-            from app.api.futures_api import _get_engine
+            from app.services.position_engine import get_position_engine
 
-            data = _get_engine().close_position(
+            data = get_position_engine().close_position(
                 position_id=pid,
                 close_quantity=None,
                 reason=reason,
@@ -1234,12 +1234,6 @@ class PositionSLTPMonitor:
                 f"pnl_pct={inner.get('pnl_pct')} "
                 f"exit_price={inner.get('exit_price') or inner.get('close_price')}"
             )
-            if str(reason or "").startswith("thesis_invalid"):
-                try:
-                    from app.services.spot_paper_mirror import close_spot_mirror_for_futures
-                    close_spot_mirror_for_futures(pid, reason)
-                except Exception as spot_ex:
-                    logger.warning(f"[SL/TP Monitor] 现货镜像随 thesis 平仓失败 pid={pid}: {spot_ex}")
 
     def _maybe_structure_swing_close(
         self,

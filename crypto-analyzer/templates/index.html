@@ -250,7 +250,7 @@
 
 <p class="text-xl text-on-surface-variant max-w-xl leading-relaxed">
 
-                        Binance U 本位量化终端：超级大脑与破位只做已确认的 1 小时回调多，动态行情每 15 分钟分析市值前 100。模拟仓与实盘分轨，实盘只同步 L0 白名单。
+                        用多周期行情筛选模拟入场机会，跟踪每一笔持仓、净盈亏和阶梯提盈。滚仓账户独立记账，不向交易所下单。
 
                     </p>
 
@@ -332,7 +332,7 @@
 
 <span class="text-5xl md:text-7xl font-bold font-headline text-on-surface neural-glow">300</span>
 
-<p class="text-sm font-label uppercase tracking-widest text-on-surface-variant mt-2">超级大脑扫描</p>
+<p class="text-sm font-label uppercase tracking-widest text-on-surface-variant mt-2">滚仓候选交易对</p>
 
 </div>
 
@@ -342,7 +342,7 @@
 
 <span class="text-5xl md:text-7xl font-bold font-headline text-on-surface">100</span>
 
-<p class="text-sm font-label uppercase tracking-widest text-on-surface-variant mt-2">破位与动态行情</p>
+<p class="text-sm font-label uppercase tracking-widest text-on-surface-variant mt-2">初始模拟资金（U）</p>
 
 </div>
 
@@ -368,7 +368,7 @@
 
 <div class="mb-20 text-center lg:text-left">
 
-<h2 class="text-4xl md:text-5xl font-bold font-headline mb-6">核心功能矩阵</h2>
+<h2 class="text-4xl md:text-5xl font-bold font-headline mb-6">核心功能</h2>
 
 <div class="w-20 h-1 bg-primary rounded-full hidden lg:block"></div>
 
@@ -386,11 +386,11 @@
 
 </div>
 
-<h3 class="text-xl font-bold font-headline mb-4 text-on-surface">超级大脑</h3>
+<h3 class="text-xl font-bold font-headline mb-4 text-on-surface">模拟滚仓</h3>
 
 <p class="text-on-surface-variant leading-relaxed">
 
-                        扫描市值前 300。只开 A1：1 小时回调确认后市价做多，不开空、不追涨。同一币 1 个槽，和破位合计最多 12 笔。实盘只同步 L0 白名单。
+                        从配置的前 300 个交易对中筛选机会。日线判断方向，1 小时观察回调或反弹，5 分钟确认入场。
 
                     </p>
 
@@ -406,11 +406,11 @@
 
 </div>
 
-<h3 class="text-xl font-bold font-headline mb-4 text-on-surface">破位机会</h3>
+<h3 class="text-xl font-bold font-headline mb-4 text-on-surface">开仓规则</h3>
 
 <p class="text-on-surface-variant leading-relaxed">
 
-                        扫描市值前 100，每 15 分钟一轮。入场与超级大脑相同，只开已确认的 1 小时回调多。持仓不限时，开仓不经过顾问。
+                        每次只持有一个仓位。两次开仓至少间隔 4 小时，每天最多 3 笔，同一交易对每天最多开仓一次。
 
                     </p>
 
@@ -426,11 +426,11 @@
 
 </div>
 
-<h3 class="text-xl font-bold font-headline mb-4 text-on-surface">动态行情</h3>
+<h3 class="text-xl font-bold font-headline mb-4 text-on-surface">阶梯提盈</h3>
 
 <p class="text-on-surface-variant leading-relaxed">
 
-                        市值前 100，每 15 分钟更新一次。情绪看 24 小时涨跌、1 小时 RSI 和资金费率，当前走势看 4 小时与 1 小时，后续方向是规则推演。只展示，不下单。
+                        已结算总资产达到 200 U、400 U、800 U 时，分别提取 100 U、200 U、400 U。提取的资金留在模拟账本，不再参与下一笔交易。
 
                     </p>
 
@@ -446,11 +446,11 @@
 
 </div>
 
-<h3 class="text-xl font-bold font-headline mb-4 text-on-surface">实盘与评级</h3>
+<h3 class="text-xl font-bold font-headline mb-4 text-on-surface">账户隔离</h3>
 
 <p class="text-on-surface-variant leading-relaxed">
 
-                        实盘开仓须打开总开关，且标的在 L0 白名单。模拟可开 L0 与 L1。L2、L3 和手动锁定同时禁止模拟与实盘。Big4 与盈亏熔断只发通知，不改系统开关。
+                        模拟滚仓与实盘使用不同的账户。暂停新开仓后，已有模拟仓位继续按止盈、止损和时间条件退出。
 
                     </p>
 
@@ -470,7 +470,7 @@
 
 <p class="text-on-surface-variant leading-relaxed">
 
-                        DeepSeek 每 15 分钟复查持仓。超级大脑和破位跳过开仓顾问；顾问给出的卖出只作建议，不自动平仓。盈亏分析页单独维护盈利榜，不作为实盘开仓条件。
+                        在顾问审核页查看持仓建议和历史审核记录。模拟滚仓按照自己的价格与时间规则离场。
 
                     </p>
 
@@ -486,11 +486,11 @@
 
 </div>
 
-<h3 class="text-xl font-bold font-headline mb-4 text-on-surface">出场与调度</h3>
+<h3 class="text-xl font-bold font-headline mb-4 text-on-surface">退出规则</h3>
 
 <p class="text-on-surface-variant leading-relaxed">
 
-                        盈利看 1 小时冲高回落，峰值达到 4% 后回撤 1.80 个点才锁利。方向不对，满 1 小时就平。浮亏到 -200U 平仓。超级大脑约每 15 秒扫一批，破位与持仓顾问每 15 分钟。5 分钟和 15 分钟 K 线走 WebSocket。
+                        止盈目标为初始风险的 2 倍。达到 1 倍后，下一根 K 线将止损移至入场价。持仓满 2 小时未浮盈即退出，最长持仓 24 小时。
 
                     </p>
 
@@ -517,13 +517,13 @@
 <div class="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
 <span class="material-symbols-outlined text-primary text-xl">psychology</span>
 </div>
-<h3 class="text-lg font-bold font-headline text-on-surface">AI 策略体系</h3>
+<h3 class="text-lg font-bold font-headline text-on-surface">模拟滚仓规则</h3>
 </div>
 <ul class="space-y-3 text-sm text-on-surface-variant">
-<li class="flex items-start gap-2"><span class="text-primary mt-0.5">&#8250;</span><span><b class="text-on-surface">超级大脑</b>：市值前 300，只开 A1 的 1 小时回调多，确认后市价</span></li>
-<li class="flex items-start gap-2"><span class="text-primary mt-0.5">&#8250;</span><span><b class="text-on-surface">破位机会</b>：市值前 100，每 15 分钟，同样只开 A1 回调多</span></li>
-<li class="flex items-start gap-2"><span class="text-primary mt-0.5">&#8250;</span><span><b class="text-on-surface">动态行情</b>：每 15 分钟用规则看情绪、走势和后续方向，不下单</span></li>
-<li class="flex items-start gap-2"><span class="text-primary mt-0.5">&#8250;</span><span><b class="text-on-surface">持仓顾问</b>：DeepSeek 每 15 分钟复查；大脑和破位的卖出只建议</span></li>
+<li class="flex items-start gap-2"><span class="text-primary mt-0.5">&#8250;</span><span>日线结合 BTC、ETH 和目标交易对判断方向</span></li>
+<li class="flex items-start gap-2"><span class="text-primary mt-0.5">&#8250;</span><span>1 小时观察结构、影线和成交量</span></li>
+<li class="flex items-start gap-2"><span class="text-primary mt-0.5">&#8250;</span><span>5 分钟确认入场，要求至少 1.8R 的盈利空间</span></li>
+<li class="flex items-start gap-2"><span class="text-primary mt-0.5">&#8250;</span><span>每笔模拟成交计入费用和滑点</span></li>
 </ul>
 </div>
 
@@ -535,10 +535,9 @@
 <h3 class="text-lg font-bold font-headline text-on-surface">实盘与风控</h3>
 </div>
 <ul class="space-y-3 text-sm text-on-surface-variant">
-<li class="flex items-start gap-2"><span class="text-primary mt-0.5">&#8250;</span><span><b class="text-on-surface">实盘来源</b>：超级大脑、破位、自选。现货镜像使用单独开关</span></li>
-<li class="flex items-start gap-2"><span class="text-primary mt-0.5">&#8250;</span>开仓：live_trading_enabled + L0 白名单；平仓：live_close_enabled，按模拟仓映射</li>
-<li class="flex items-start gap-2"><span class="text-primary mt-0.5">&#8250;</span>模拟可开 L0 与 L1；L2、L3 和手动锁定禁止开仓。Big4 / 盈亏熔断只发通知</li>
-<li class="flex items-start gap-2"><span class="text-primary mt-0.5">&#8250;</span>每账号最多 20 个未平仓，同一币最多 3 个未完成开仓。关掉模拟仓不会自动平交易所</li>
+<li class="flex items-start gap-2"><span class="text-primary mt-0.5">&#8250;</span><span>模拟滚仓不会触发实盘跟单</span></li>
+<li class="flex items-start gap-2"><span class="text-primary mt-0.5">&#8250;</span><span>合约实盘开仓和平仓保护分别控制</span></li>
+<li class="flex items-start gap-2"><span class="text-primary mt-0.5">&#8250;</span><span>模拟提盈只更新账本，不会转移交易所资金</span></li>
 </ul>
 </div>
 
@@ -551,9 +550,8 @@
 </div>
 <ul class="space-y-3 text-sm text-on-surface-variant">
 <li class="flex items-start gap-2"><span class="text-secondary mt-0.5">&#8250;</span><span><a href="/dashboard" class="text-on-surface hover:text-primary"><b>Dashboard</b></a> · 行情概览与系统状态</span></li>
-<li class="flex items-start gap-2"><span class="text-secondary mt-0.5">&#8250;</span><span><a href="/futures_trading" class="text-on-surface hover:text-primary"><b>合约交易</b></a> · <a href="/watchlist" class="hover:text-primary">我的自选</a> · 模拟持仓 · <a href="/live_trading" class="hover:text-primary">Live Trading</a> 实盘</span></li>
-<li class="flex items-start gap-2"><span class="text-secondary mt-0.5">&#8250;</span><span><a href="/paper_roll" class="hover:text-primary">模拟滚仓</a> · <a href="/market_pulse" class="hover:text-primary">动态行情</a></span></li>
-<li class="flex items-start gap-2"><span class="text-secondary mt-0.5">&#8250;</span><span><a href="/technical-signals" class="hover:text-primary">信号分析</a> · <a href="/top50" class="hover:text-primary">盈亏分析</a> · <a href="/futures_review" class="hover:text-primary">复盘</a> · <a href="/advisor_reviews" class="hover:text-primary">顾问审核</a></span></li>
+<li class="flex items-start gap-2"><span class="text-secondary mt-0.5">&#8250;</span><span><a href="/paper_roll" class="hover:text-primary">模拟滚仓</a> · <a href="/coin_futures_trading" class="hover:text-primary">交易记录</a> · <a href="/live_trading" class="hover:text-primary">Live Trading</a></span></li>
+<li class="flex items-start gap-2"><span class="text-secondary mt-0.5">&#8250;</span><span><a href="/top50" class="hover:text-primary">盈亏分析</a> · <a href="/futures_review" class="hover:text-primary">复盘</a> · <a href="/advisor_reviews" class="hover:text-primary">顾问审核</a></span></li>
 <li class="flex items-start gap-2"><span class="text-secondary mt-0.5">&#8250;</span><span><a href="/system-settings" class="hover:text-primary">系统设置</a> · 总开关 / 实盘闸 / 策略 kill switch</span></li>
 </ul>
 </div>
@@ -566,8 +564,8 @@
 <h3 class="text-lg font-bold font-headline text-on-surface">调度与运维</h3>
 </div>
 <ul class="space-y-3 text-sm text-on-surface-variant">
-<li class="flex items-start gap-2"><span class="text-secondary mt-0.5">&#8250;</span><span><b class="text-on-surface">crypto-scheduler</b>：超级大脑约每 15 秒一批，破位与持仓顾问每 15 分钟</span></li>
-<li class="flex items-start gap-2"><span class="text-secondary mt-0.5">&#8250;</span><span><b class="text-on-surface">出场</b>：1 小时冲高回落、峰值 4% 后回撤 1.80 个点锁利、方向不对满 1 小时平、浮亏 -200U。顾问卖出不执行</span></li>
+<li class="flex items-start gap-2"><span class="text-secondary mt-0.5">&#8250;</span><span>crypto-scheduler 每 20 秒检查滚仓任务</span></li>
+<li class="flex items-start gap-2"><span class="text-secondary mt-0.5">&#8250;</span><span>滚仓页面显示心跳、下一根待处理 K 线和最近的交易记录</span></li>
 <li class="flex items-start gap-2"><span class="text-secondary mt-0.5">&#8250;</span>5 分钟和 15 分钟 K 线只走 WebSocket，1 小时、4 小时、日线由采集补齐</li>
 <li class="flex items-start gap-2"><span class="text-secondary mt-0.5">&#8250;</span>完整说明：<a href="/trading-manual" class="text-primary hover:underline">操作手册</a></li>
 </ul>
@@ -588,20 +586,20 @@
 </div>
 <div class="grid lg:grid-cols-3 gap-8">
 <div class="lg:col-span-2 bg-surface-container-low p-10 rounded-2xl border border-outline-variant/10 space-y-6">
-<p class="text-on-surface-variant leading-relaxed text-base">NEURAL OBSIDIAN（Quant Terminal）是面向 Binance U 本位合约的量化终端。自动开仓由超级大脑和破位策略完成，只做已经确认的 1 小时回调多。动态行情页每 15 分钟给出市值前 100 的情绪、走势和后续推演，不负责下单。</p>
-<p class="text-on-surface-variant leading-relaxed text-base">模拟仓与实盘分开。实盘只在总开关打开、且标的属于 L0 白名单时，于成交瞬间同步，不回填历史仓。DeepSeek 只做持仓顾问，卖出建议不直接平仓。系统设置可切换总开关、方向和实盘闸；Telegram 推送开平仓与风控告警。</p>
+<p class="text-on-surface-variant leading-relaxed text-base">NEURAL OBSIDIAN 支持查看市场概况、模拟滚仓、历史成交和盈亏统计。滚仓账户记录每次入场、离场与提盈的结果。</p>
+<p class="text-on-surface-variant leading-relaxed text-base">模拟交易计入手续费、滑点和资金费。实际成交价格、强平和资金费可能与模拟结果不同。</p>
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4">
 <div class="bg-surface-container rounded-xl p-4 text-center">
 <p class="text-2xl font-bold font-headline text-primary">300</p>
-<p class="text-xs text-on-surface-variant uppercase tracking-widest mt-1">超级大脑扫描</p>
+<p class="text-xs text-on-surface-variant uppercase tracking-widest mt-1">候选交易对</p>
 </div>
 <div class="bg-surface-container rounded-xl p-4 text-center">
 <p class="text-2xl font-bold font-headline text-on-surface">100</p>
-<p class="text-xs text-on-surface-variant uppercase tracking-widest mt-1">破位与行情</p>
+<p class="text-xs text-on-surface-variant uppercase tracking-widest mt-1">初始资金（U）</p>
 </div>
 <div class="bg-surface-container rounded-xl p-4 text-center">
-<p class="text-2xl font-bold font-headline text-secondary">15m</p>
-<p class="text-xs text-on-surface-variant uppercase tracking-widest mt-1">行情刷新</p>
+<p class="text-2xl font-bold font-headline text-secondary">5m</p>
+<p class="text-xs text-on-surface-variant uppercase tracking-widest mt-1">入场周期</p>
 </div>
 <div class="bg-surface-container rounded-xl p-4 text-center">
 <p class="text-2xl font-bold font-headline text-primary">24/7</p>
@@ -639,7 +637,7 @@
 
 <p class="text-xl text-on-surface-variant mb-12 max-w-2xl mx-auto relative z-10">
 
-                    Dashboard、超级大脑、破位机会、动态行情，以及模拟仓和实盘，从同一套导航进入。
+                    从仪表盘了解市场概况，在模拟滚仓页跟踪仓位，在复盘页查看历史结果。
 
                 </p>
 

@@ -617,7 +617,7 @@ class BinanceFuturesEngine:
         position_side: str,  # 'LONG' or 'SHORT'
         quantity: Decimal,
         leverage: int = 1,
-        limit_price: Optional[Decimal] = None,
+        *,
         stop_loss_pct: Optional[Decimal] = None,
         take_profit_pct: Optional[Decimal] = None,
         stop_loss_price: Optional[Decimal] = None,
@@ -637,7 +637,6 @@ class BinanceFuturesEngine:
             position_side: 'LONG' 或 'SHORT'
             quantity: 开仓数量
             leverage: 杠杆倍数
-            limit_price: 限价（None为市价）
             stop_loss_pct: 止损百分比
             take_profit_pct: 止盈百分比
             stop_loss_price: 止损价格
@@ -693,7 +692,7 @@ class BinanceFuturesEngine:
             quantity = self._round_quantity(quantity, symbol)
             min_qty = info.get('min_qty', Decimal('0.001'))
             min_notional = info.get('min_notional', Decimal('5'))
-            cap = info.get('market_max_qty') if not limit_price else info.get('max_qty')
+            cap = info.get('market_max_qty')
             try:
                 cap = Decimal(str(cap or 0))
             except Exception:
@@ -701,7 +700,7 @@ class BinanceFuturesEngine:
             if cap > 0 and quantity > cap:
                 logger.warning(
                     f"[实盘] {symbol} qty={quantity} 超过"
-                    f"{'市价' if not limit_price else '限价'}上限 {cap}，截到上限"
+                    f"市价上限 {cap}，截到上限"
                 )
                 quantity = self._round_quantity(cap, symbol)
 
@@ -714,12 +713,12 @@ class BinanceFuturesEngine:
             if cap > 0 and quantity > cap:
                 return {
                     'success': False,
-                    'error': f'数量 {quantity} 超过{"市价" if not limit_price else "限价"}上限 {cap}',
+                    'error': f'数量 {quantity} 超过市价上限 {cap}',
                 }
 
             # 5. 构建订单参数
             side = 'BUY' if position_side == 'LONG' else 'SELL'
-            order_type = 'LIMIT' if limit_price else 'MARKET'
+            order_type = 'MARKET'
 
             params = {
                 'symbol': binance_symbol,
@@ -739,14 +738,8 @@ class BinanceFuturesEngine:
                 short_src = source_prefix[:20]
                 params['newClientOrderId'] = f"{short_src}_{int(time.time())}"
 
-            # 如果是限价单
-            if limit_price:
-                limit_price = self._round_price(limit_price, symbol)
-                params['price'] = str(limit_price)
-                params['timeInForce'] = 'GTC'  # Good Till Cancel
-
             # 6. 发送开仓订单
-            logger.info(f"[实盘] 发送开仓订单: {symbol} {position_side} {quantity} @ {limit_price or '市价'}")
+            logger.info(f"[实盘] 发送开仓订单: {symbol} {position_side} {quantity} @ 市价")
 
             result = self._request('POST', '/fapi/v1/order', params)
 
@@ -767,13 +760,13 @@ class BinanceFuturesEngine:
                 # 市价单的avgPrice可能为0，使用当前价格
                 avg_price = current_price
 
-            entry_price = avg_price if avg_price > 0 else (limit_price or current_price)
+            entry_price = avg_price if avg_price > 0 else current_price
 
             logger.info(f"[实盘] 开仓订单已提交: order_id={order_id}, status={status}, "
                        f"executed={executed_qty}, avg_price={avg_price}")
 
             # 7.5. 市价单如果未立即成交，等待并查询状态
-            if order_type == 'MARKET' and executed_qty == 0:
+            if executed_qty == 0:
                 import time
                 for i in range(3):  # 最多等待3次，每次0.5秒
                     time.sleep(0.5)
@@ -807,18 +800,15 @@ class BinanceFuturesEngine:
                 else:
                     take_profit_price = entry_price * (1 - tp_pct / 100)
 
-            # 9. 设置止损止盈订单（仅市价单立即设置，限价单由监控服务处理）
+            # 9. 设置止损止盈订单
             sl_order_id = None
             tp_order_id = None
-
-            # 限价单不在此处设置止盈止损，由 live_order_monitor 统一处理
-            is_limit_order = limit_price is not None
 
             # 市价单：如果executed_qty仍为0，使用提交的quantity
             order_qty = executed_qty if executed_qty > 0 else quantity
 
             try:
-                if stop_loss_price and order_qty > 0 and not is_limit_order:
+                if stop_loss_price and order_qty > 0:
                     sl_valid = (
                         (position_side == 'LONG' and stop_loss_price < entry_price)
                         or (position_side == 'SHORT' and stop_loss_price > entry_price)
@@ -836,7 +826,7 @@ class BinanceFuturesEngine:
                 logger.warning(f"[实盘] 止损单异常 {symbol}: {sl_err}")
 
             try:
-                if take_profit_price and order_qty > 0 and not is_limit_order:
+                if take_profit_price and order_qty > 0:
                     tp_valid = (
                         (position_side == 'LONG' and take_profit_price > entry_price)
                         or (position_side == 'SHORT' and take_profit_price < entry_price)

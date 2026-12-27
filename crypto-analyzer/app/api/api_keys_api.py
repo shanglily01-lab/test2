@@ -25,7 +25,7 @@ class SaveAPIKeyRequest(BaseModel):
     account_name: str = Field(..., min_length=1, max_length=100, description='账户名称')
     api_key: str = Field(..., min_length=10, description='API Key')
     api_secret: str = Field(..., min_length=10, description='API Secret')
-    permissions: str = Field(default='spot,futures', description='权限')
+    permissions: str = Field(default='futures', description='权限')
     is_testnet: bool = Field(default=False, description='是否测试网')
     max_position_value: float = Field(default=1000.0, ge=0, description='最大持仓价值')
     max_daily_loss: float = Field(default=100.0, ge=0, description='最大日亏损')

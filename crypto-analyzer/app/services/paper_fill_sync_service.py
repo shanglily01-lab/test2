@@ -19,9 +19,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import pymysql
 import requests
 from loguru import logger
-from urllib.parse import quote
 
-from app.services.paper_limit_entry import PAPER_ACCOUNT_ID
+from app.services.paper_account import PAPER_ACCOUNT_ID
 from app.utils.config_loader import get_db_config
 
 # 仅同步成交后此时间窗内的单（开仓瞬间）；禁止打开实盘开关后回填历史模拟仓
@@ -44,7 +43,7 @@ def decide_live_sync_at_paper_fill(
     cursor=None,
 ) -> Tuple[Optional[str], str]:
     """
-    模拟盘限价/市价成交瞬间决定是否排队实盘同步。
+    模拟盘市价成交瞬间决定是否排队实盘同步。
 
     Returns:
         (live_sync_status, reason)
@@ -114,16 +113,14 @@ def skip_all_pending_paper_live_sync(cursor) -> int:
     return int(cursor.rowcount or 0)
 
 
-class PaperLimitSyncService:
-    """模拟盘限价单成交后自动同步到实盘。"""
+class PaperFillSyncService:
+    """模拟盘市价单成交后自动同步到实盘。"""
 
     def __init__(
         self,
         interval_seconds: float = 10.0,
-        api_base: str = "http://localhost:9020",
     ) -> None:
         self.interval = interval_seconds
-        self.api_base = api_base.rstrip("/")
         self._task: Optional[asyncio.Task] = None
         self._stop = False
 
@@ -201,7 +198,7 @@ class PaperLimitSyncService:
             FROM futures_orders fo
             JOIN futures_trading_accounts fta ON fta.id = fo.account_id
             JOIN futures_positions fp        ON fp.id  = fo.position_id
-            WHERE fo.status = 'FILLED'
+        WHERE fo.status = 'FILLED' AND fo.order_type = 'MARKET'
               AND fo.side IN ('OPEN_LONG', 'OPEN_SHORT')
               AND fo.live_sync_status IS NULL
               AND fo.fill_time >= NOW() - INTERVAL %s MINUTE
@@ -225,7 +222,7 @@ class PaperLimitSyncService:
 
     def sync_filled_order_now(self, futures_order_id: str) -> Dict:
         """
-        模拟成交后立即尝试同步实盘一次（转市价/限价成交均可）。
+        模拟成交后立即尝试同步实盘一次。
         仍受 live 开关、source 白名单、L0 白名单、5 分钟窗约束。
         """
         out: Dict = {
@@ -407,7 +404,7 @@ class PaperLimitSyncService:
             from app.services.user_trading_engine_manager import get_engine_manager
             mgr = get_engine_manager()
             if mgr is None:
-                # scheduler 也跑限价成交，但只在 crypto-app-main 里 init_engine_manager。
+                # 仅主服务初始化 engine_manager。
                 # 这里标 FAILED 会永久封死，main 的 10s PaperSync 再也补不了。
                 logger.error(
                     f"[PaperSync] 本进程无 engine_manager，留 NULL 待 main 同步 "
@@ -546,20 +543,34 @@ class PaperLimitSyncService:
             return None
 
     def _get_price(self, symbol: str) -> Optional[float]:
+        # Keep price lookup internal, including the previous HYPE and K-line fallbacks.
         try:
-            r = requests.get(
-                f"{self.api_base}/api/futures/price/{quote(symbol, safe='')}", timeout=5
-            )
-            r.raise_for_status()
-            return float(r.json()["price"])
-        except Exception as e:
-            price = self._get_price_fallback(symbol)
+            from app.services.binance_data_hub import get_global_data_hub
+            hub = get_global_data_hub()
+            price = hub.get_price_sync(symbol) if hub else None
             if price and price > 0:
-                return price
-            logger.warning(f"[PaperSync] 获取价格失败 {symbol}: {e}")
-            return None
+                return float(price)
+        except Exception as exc:
+            logger.debug(f"[PaperSync] DataHub {symbol}: {exc}")
 
-    def _get_price_fallback(self, symbol: str) -> Optional[float]:
+        if symbol.upper() == "HYPE/USDT":
+            try:
+                response = requests.get("https://api.gateio.ws/api/v4/futures/usdt/tickers",
+                                        params={"contract": "HYPE_USDT"}, timeout=2)
+                response.raise_for_status()
+                price = float(response.json()[0]["last"])
+                if price > 0:
+                    return price
+            except Exception as exc:
+                logger.debug(f"[PaperSync] Gate {symbol}: {exc}")
+        try:
+            from app.database.db_service import DatabaseService
+            from app.utils.config_loader import load_config
+            bar = DatabaseService(load_config()["database"]).get_latest_kline(symbol, "5m")
+            if bar and float(bar.close_price) > 0:
+                return float(bar.close_price)
+        except Exception as exc:
+            logger.debug(f"[PaperSync] K-line {symbol}: {exc}")
         try:
             from app.utils.futures_price import get_futures_trade_price
 
@@ -644,25 +655,24 @@ class PaperLimitSyncService:
             logger.error(f"[PaperSync] 更新同步状态失败 order_id={order_id}: {e}")
 
 
-_service: Optional[PaperLimitSyncService] = None
+_service: Optional[PaperFillSyncService] = None
 
 
-def get_paper_limit_sync_service() -> Optional[PaperLimitSyncService]:
+def get_paper_fill_sync_service() -> Optional[PaperFillSyncService]:
     return _service
 
 
-def init_paper_limit_sync_service(
+def init_paper_fill_sync_service(
     interval_seconds: float = 10.0,
-    api_base: str = "http://localhost:9020",
-) -> PaperLimitSyncService:
+) -> PaperFillSyncService:
     global _service
-    _service = PaperLimitSyncService(interval_seconds=interval_seconds, api_base=api_base)
+    _service = PaperFillSyncService(interval_seconds=interval_seconds)
     return _service
 
 
 def sync_filled_order_now(futures_order_id: str) -> Dict:
     """成交后立即尝试 PaperSync（无服务实例时临时创建）。"""
-    svc = get_paper_limit_sync_service()
+    svc = get_paper_fill_sync_service()
     if svc is None:
-        svc = PaperLimitSyncService()
+        svc = PaperFillSyncService()
     return svc.sync_filled_order_now(futures_order_id)

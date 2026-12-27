@@ -136,13 +136,12 @@ crypto-analyzer/
 │   ├── main.py                      # FastAPI 服务器入口
 │   ├── scheduler.py                 # 统一数据采集调度器
 │   ├── hyperliquid_scheduler.py     # Hyperliquid 钱包监控
-│   ├── api/                         # REST API 模块（17个）
-│   │   ├── futures_api.py
-│   │   ├── coin_futures_api.py
+│   ├── api/                         # REST API 模块
+│   │   ├── trade_history_api.py
+│   │   ├── paper_roll_api.py
 │   │   ├── live_trading_api.py
-│   │   ├── paper_trading_api.py
 │   │   ├── system_settings_api.py
-│   │   ├── rating_api.py
+│   │   ├── top50_api.py
 │   │   └── ...
 │   ├── services/                    # 核心业务服务（40+个）
 │   │   ├── smart_decision_brain.py      # 智能决策大脑
@@ -159,17 +158,15 @@ crypto-analyzer/
 │   ├── trading/                     # 交易引擎
 │   │   ├── futures_trading_engine.py        # U 本位交易引擎
 │   │   ├── coin_futures_trading_engine.py   # 币本位交易引擎
-│   │   ├── binance_futures_engine.py        # Binance 实盘接口
-│   │   └── paper_trading_engine.py          # 模拟盘引擎
+│   │   └── binance_futures_engine.py        # Binance 实盘接口
 │   ├── collectors/                  # 数据采集器（9个）
 │   │   ├── price_collector.py
 │   │   ├── binance_futures_collector.py
 │   │   ├── hyperliquid_collector.py
 │   │   ├── news_collector.py
 │   │   └── ...
-│   ├── analyzers/                   # 分析模块（5个）
+│   ├── analyzers/                   # 分析模块
 │   │   ├── technical_indicators.py
-│   │   ├── signal_generator.py
 │   │   └── ...
 │   ├── strategies/                  # 策略模块
 │   │   ├── bollinger_mean_reversion.py
@@ -374,13 +371,11 @@ python coin_futures_trader_service.py
 | 页面 | 路径 | 说明 |
 |------|------|------|
 | 仪表盘 | `/dashboard` | 价格概览、投资建议、Hyperliquid 数据 |
-| 技术信号 | `/technical-signals` | 多时间框架技术指标（RSI/MACD/KDJ/BB） |
-| U 本位持仓 | `/futures-trading` | 模拟盘 U 本位持仓与历史 |
-| 币本位持仓 | `/coin-futures-trading` | 模拟盘币本位持仓与历史 |
-| 实盘监控 | `/live-trading` | 真实 Binance 持仓监控 |
-| 模拟盘 | `/paper-trading` | 多账户模拟交易 |
-| 复盘分析 | `/futures-review` | 交易复盘与统计 |
-| 行情识别 | `/market-regime` | 市场状态检测（趋势/震荡/突破） |
+| 模拟滚仓 | `/paper_roll` | 独立模拟账户、持仓和提盈记录 |
+| 交易记录 | `/coin_futures_trading` | 账户与成交历史 |
+| 实盘监控 | `/live_trading` | 真实 Binance 持仓监控 |
+| 复盘分析 | `/futures_review` | 交易复盘与统计 |
+| 盈亏分析 | `/top50` | 盈亏统计 |
 | 系统配置 | `/system-settings` | 全局开关与参数配置 |
 | 数据管理 | `/data-management` | 采集任务状态与管理 |
 | API 密钥 | `/api-keys` | 交易所 API Key 管理 |
@@ -428,19 +423,17 @@ python coin_futures_trader_service.py
 ### 交易接口
 
 ```
-GET  /api/futures/positions          # 获取 U 本位持仓
-GET  /api/futures/trades             # 获取 U 本位交易记录
-GET  /api/coin-futures/positions     # 获取币本位持仓
-POST /api/futures/close/{id}         # 手动平仓
+GET  /api/paper-roll                  # 独立模拟滚仓账户
+GET  /api/trade-history/positions     # 模拟仓位记录
+GET  /api/trade-history/trades        # 历史成交
+GET  /api/trade-history/account/{id}  # 账户统计
 ```
 
 ### 分析接口
 
 ```
-GET  /api/technical-signals          # 技术信号（batch query + 60s 缓存）
+GET  /api/top50                      # 盈亏统计
 GET  /api/dashboard                  # 仪表盘数据
-GET  /api/trend-analysis             # 趋势分析
-GET  /api/market-regime              # 市场状态
 ```
 
 ### 配置接口
@@ -448,8 +441,6 @@ GET  /api/market-regime              # 市场状态
 ```
 GET  /api/system/settings            # 获取系统配置
 POST /api/system/settings            # 更新系统配置
-GET  /api/rating                     # 交易对评级列表
-POST /api/rating/{symbol}            # 更新交易对评级
 ```
 
 ---
@@ -512,7 +503,6 @@ symbols:
 
 - `docs/超级大脑U本位合约交易方案.md` — U 本位完整交易逻辑说明
 - `docs/超级大脑币本位合约交易方案.md` — 币本位完整交易逻辑说明
-- `docs/超级大脑现货交易方案.md` — 现货交易方案（V1.5）
 
 ---
 

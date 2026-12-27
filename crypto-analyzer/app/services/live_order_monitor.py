@@ -281,20 +281,13 @@ class LiveOrderMonitor:
             # 设置会话时区为 UTC+8
             cursor.execute("SET time_zone = '+08:00'")
 
-            # 查询状态为 PENDING 的限价单，同时获取策略配置和等待时间
+            # 仅跟踪交易所已有委托，成交后补齐止盈止损。
             cursor.execute("""
                 SELECT p.id, p.account_id, p.binance_order_id, p.symbol, p.position_side, p.quantity,
                        p.stop_loss_price, p.take_profit_price, p.leverage, p.entry_price,
                        p.strategy_id, p.created_at, p.source,
-                       p.sl_order_id, p.tp_order_id,
-                       COALESCE(
-                           CAST(JSON_EXTRACT(s.config, '$.limitOrderTimeoutMinutes') AS UNSIGNED),
-                           0
-                       ) as timeout_minutes,
-                       TIMESTAMPDIFF(SECOND, p.created_at, NOW()) as elapsed_seconds,
-                       s.config as strategy_config
+                       p.sl_order_id, p.tp_order_id
                 FROM live_futures_positions p
-                LEFT JOIN trading_strategies s ON p.strategy_id = s.id
                 WHERE p.status = 'PENDING'
                   AND p.binance_order_id IS NOT NULL
             """)
@@ -360,16 +353,6 @@ class LiveOrderMonitor:
                     logger.info(f"[实盘监控] 📉 检测到趋势转向，准备取消限价单: {symbol} #{order_id}")
                     await self._cancel_binance_order(position, trend_reversal_reason)
                     return
-
-                # 2. 限价单超时转市价 - 已禁用
-                # 原因：模拟盘的 futures_limit_order_executor.py 已经处理限价单超时，
-                # 并会同步到实盘开仓。如果这里也处理，会导致重复开仓。
-                #
-                # 注意：实盘限价单的超时取消由模拟盘的限价单超时逻辑触发同步取消。
-                # 这里只需要处理：
-                # - 限价单成交后设置止损止盈（上面的 FILLED 分支）
-                # - 趋势转向时取消限价单（上面的 _check_trend_reversal 逻辑）
-                pass
 
             elif status in ['CANCELED', 'EXPIRED', 'REJECTED']:
                 # 订单已取消/过期/拒绝，更新数据库
@@ -444,133 +427,6 @@ class LiveOrderMonitor:
 
         except Exception as e:
             logger.error(f"[实盘监控] 更新仓位状态失败: {e}")
-
-    async def _handle_limit_order_timeout(self, position: Dict, order_id: str, elapsed_minutes: float):
-        """
-        处理限价单超时
-
-        超时后的处理逻辑：
-        - 价格偏离 ≤0.5%: 取消限价单，以市价重新开仓
-        - 价格偏离 >0.5%: 取消限价单，不开仓（避免追高/杀低）
-
-        Args:
-            position: 仓位信息
-            order_id: 币安订单ID
-            elapsed_minutes: 已等待分钟数
-        """
-        try:
-            symbol = position['symbol']
-            binance_symbol = symbol.replace('/', '').upper()
-            position_side = position['position_side']
-            limit_price = Decimal(str(position.get('entry_price', 0)))
-
-            # 获取当前价格
-            current_price = await asyncio.to_thread(self.live_engine.get_current_price, symbol)
-            if current_price == 0:
-                logger.warning(f"[实盘监控] 无法获取 {symbol} 当前价格，跳过超时处理")
-                return
-
-            current_price = Decimal(str(current_price))
-
-            # 计算价格偏离
-            # 做多：当前价高于限价太多（追高）
-            # 做空：当前价低于限价太多（杀低）
-            if position_side == 'LONG':
-                deviation_pct = (current_price - limit_price) / limit_price * 100
-            else:  # SHORT
-                deviation_pct = (limit_price - current_price) / limit_price * 100
-
-            max_deviation_pct = Decimal('0.5')  # 最大允许偏离 0.5%
-
-            # 先取消币安上的限价单
-            cancel_result = await asyncio.to_thread(self.live_engine.cancel_order, symbol, order_id)
-            if not cancel_result.get('success'):
-                logger.error(f"[实盘监控] 取消限价单失败: {cancel_result.get('error')}")
-                return
-
-            if deviation_pct > max_deviation_pct:
-                # 价格偏离过大，取消订单不开仓
-                logger.info(f"[实盘监控] ⏰ 限价单超时取消: {symbol} {position_side} "
-                           f"已等待 {elapsed_minutes:.1f} 分钟, "
-                           f"价格偏离 {deviation_pct:.2f}% > {max_deviation_pct}%, "
-                           f"限价={limit_price}, 当前={current_price}")
-
-                # 更新数据库状态为超时取消
-                await self._update_position_canceled(position, 'TIMEOUT_PRICE_DEVIATION')
-
-                # 发送TG通知
-                self._send_timeout_cancel_notification(position, deviation_pct, elapsed_minutes)
-
-            else:
-                # 价格偏离在可接受范围内，以市价重新开仓
-                logger.info(f"[实盘监控] ⏰ 限价单超时转市价: {symbol} {position_side} "
-                           f"已等待 {elapsed_minutes:.1f} 分钟, "
-                           f"价格偏离 {deviation_pct:.2f}% ≤ {max_deviation_pct}%")
-
-                # 以市价重新开仓
-                await self._execute_market_order_after_timeout(position, current_price)
-
-        except Exception as e:
-            logger.error(f"[实盘监控] 处理限价单超时失败: {e}")
-
-    async def _execute_market_order_after_timeout(self, position: Dict, current_price: Decimal):
-        """
-        限价单超时后以市价执行开仓
-
-        Args:
-            position: 原限价单仓位信息
-            current_price: 当前价格
-        """
-        try:
-            symbol = position['symbol']
-            position_side = position['position_side']
-            quantity = Decimal(str(position['quantity']))
-            leverage = position.get('leverage', 1)
-            stop_loss_price = position.get('stop_loss_price')
-            take_profit_price = position.get('take_profit_price')
-            strategy_id = position.get('strategy_id')
-            account_id = position.get('account_id', 1)  # 默认账户ID为1
-            source = position.get('source', 'timeout_convert')
-
-            logger.info(f"[实盘监控] 📈 执行市价开仓: {symbol} {position_side} "
-                       f"数量={quantity}, 杠杆={leverage}x")
-
-            # 调用实盘引擎以市价开仓
-            result = await asyncio.to_thread(
-                self.live_engine.open_position,
-                account_id=account_id,
-                symbol=symbol,
-                position_side=position_side,  # 直接使用 'LONG' 或 'SHORT'
-                quantity=quantity,
-                leverage=leverage,
-                limit_price=None,  # 市价单不需要限价
-                stop_loss_price=Decimal(str(stop_loss_price)) if stop_loss_price else None,
-                take_profit_price=Decimal(str(take_profit_price)) if take_profit_price else None,
-                source=f"{source}_timeout_market",
-                strategy_id=strategy_id,
-            )
-
-            if result.get('success'):
-                actual_price = result.get('entry_price', float(current_price))
-                logger.info(f"[实盘监控] ✅ 市价开仓成功: {symbol} @ {actual_price}")
-
-                # 删除原来的 PENDING 仓位记录（因为 open_position 会创建新记录）
-                conn = self._get_connection()
-                cursor = conn.cursor()
-                cursor.execute("""
-                    DELETE FROM live_futures_positions
-                    WHERE id = %s AND status = 'PENDING'
-                """, (position['id'],))
-                logger.debug(f"[实盘监控] 已删除原 PENDING 仓位记录 #{position['id']}")
-
-            else:
-                logger.error(f"[实盘监控] ❌ 市价开仓失败: {result.get('error')}")
-                # 更新原仓位状态为失败
-                await self._update_position_canceled(position, 'TIMEOUT_MARKET_FAILED')
-
-        except Exception as e:
-            logger.error(f"[实盘监控] 市价开仓异常: {e}")
-            await self._update_position_canceled(position, 'TIMEOUT_MARKET_ERROR')
 
     async def _place_sl_tp_orders(self, position: Dict, executed_qty: Decimal):
         """设置止损止盈订单"""
@@ -708,17 +564,6 @@ class LiveOrderMonitor:
     def _send_order_cancel_notification(self, position: Dict, reason: str):
         """实盘订单取消不再发 Telegram。"""
         return
-
-    def _send_timeout_cancel_notification(self, position: Dict, deviation_pct: Decimal, elapsed_minutes: float):
-        """实盘限价超时取消不再发 Telegram。"""
-        return
-
-    # ==================== 冗余代码已移除 ====================
-    # 实盘不负责策略判断，智能止盈/止损由模拟盘负责
-    # 模拟盘通过 strategy_executor.py 执行智能出场策略后，
-    # 会自动同步到实盘（通过 futures_trading_engine.close_position）
-    # 因此实盘无需重复实现这些策略逻辑
-    # =======================================================
 
 
 # 全局监控实例

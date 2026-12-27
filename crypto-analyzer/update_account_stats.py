@@ -79,7 +79,7 @@ def update_account_statistics(account_id: int = None):
             winning_trades = closed_stats['winning_trades'] or 0
             losing_trades = closed_stats['losing_trades'] or 0
             total_realized_pnl = float(closed_stats['total_realized_pnl'])
-            from app.services.paper_limit_entry import is_paper_futures_account
+            from app.services.paper_account import is_paper_futures_account
             if is_paper_futures_account(acc_id):
                 frozen_balance = 0.0
             else:

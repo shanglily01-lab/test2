@@ -13,7 +13,7 @@ BinanceDataHub HTTP 接口 (内部用)
     HubHttpProxy 内部 HTTP 跳到本路由 -> 命中 main 进程的 hub 单例 -> 返回数据
 
 端点全部挂在 /api/datahub/ 前缀下, 仅供本机进程访问 (localhost:9020),
-不对外开放. 外部访问 /api/futures/* 已有的接口.
+仅供内部行情服务使用。
 
 序列化约定:
     - Decimal -> str (避免浮点精度问题)

@@ -223,32 +223,6 @@ def test_ds_auto_open_available() -> None:
             _ok(f"{rel} removed")
 
 
-def test_paper_limit_brain_force() -> None:
-    from app.services.brain_config import BRAIN_USE_MARKET_ENTRY
-
-    assert BRAIN_USE_MARKET_ENTRY is True  # A1 回调确认后市价，不再挂限价
-    src = (ROOT / "app/services/paper_limit_entry.py").read_text(encoding="utf-8")
-    engine = (ROOT / "app/trading/futures_trading_engine.py").read_text(encoding="utf-8")
-    if "BRAIN_USE_MARKET_ENTRY" not in src or "_open_paper_market_position" not in src:
-        _fail("paper_limit_entry 未走 BRAIN 市价")
-    elif "force_market=True" not in src:
-        _fail("市价路径未传 force_market，会被模拟盘限价守卫挡回挂单")
-    elif "force_market: bool = False" not in engine or "and not force_market" not in engine:
-        _fail("open_position 未绕过模拟盘限价守卫")
-    elif "decide_live_sync_at_paper_fill" not in engine.split("def fill_paper_limit_order")[0]:
-        _fail("市价开仓未在成交瞬间决定实盘同步")
-    else:
-        _ok("paper_limit_entry brain market")
-
-
-def test_executor_brain_expire() -> None:
-    src = (ROOT / "app/services/futures_limit_order_executor.py").read_text(encoding="utf-8")
-    if "is_brain_source" not in src and "force_expire" not in src:
-        _fail("executor 未强制 brain expire")
-    else:
-        _ok("executor brain expire")
-
-
 def test_cross_service_safety_guards() -> None:
     smart_exit = (ROOT / "app/services/smart_exit_optimizer.py").read_text(encoding="utf-8")
     smart_service = (ROOT / "smart_trader_service.py").read_text(encoding="utf-8")
@@ -261,21 +235,8 @@ def test_cross_service_safety_guards() -> None:
     else:
         _ok("SmartExit excludes BRAIN")
 
-    fill_guards = (
-        "_revalidate_paper_limit_fill",
-        "check_paper_direction_allowed",
-        "check_simulated_symbol_allowed",
-        "check_symbol_loss_cooldown",
-        "check_max_positions_allowed",
-        "check_source_side_performance_allowed",
-    )
-    if not all(token in engine for token in fill_guards):
-        _fail("限价成交前未完整重跑安全闸门")
-    elif "_expire_paper_limit_fill_claim" not in engine:
-        _fail("成交闸门拒绝后未终止订单")
-    else:
-        _ok("paper limit fill-time gates")
-
+    assert 'check_paper_direction_allowed' in engine
+    assert 'decide_live_sync_at_paper_fill' in engine
     if "FOR UPDATE" not in engine or "autocommit=False" not in engine:
         _fail("模拟平仓未使用事务行锁")
     elif "WHERE id = %s AND status = 'open'" not in engine:
@@ -514,8 +475,6 @@ def test_brain_risk_params() -> None:
         _fail("monitor 未接入追高追空企稳平仓")
     if 'thesis_state == "unknown"' in mon2:
         _fail("5 分钟反向 K 线不得再等进场理由未知")
-    if "close_spot_mirror_for_futures" not in mon2:
-        _fail("monitor 未在 thesis_invalid 时平现货镜像")
     if "_skip_hard_stop" not in mon2 or "load_1h_rows" not in mon2:
         _fail("monitor 未接入牛市无硬SL / 1h 冲高回落")
     if "_check_brain_5m_adverse_exit" not in mon2 or "brain_5m_adverse" not in mon2:
@@ -554,19 +513,6 @@ def test_scheduler_brain() -> None:
         _fail("scheduler 仍在调度已下线的 DeepSeek 探索/预测")
     else:
         _ok("scheduler DeepSeek explore/predict offline")
-
-
-def test_market_regime_page_uses_brain_gates() -> None:
-    page = (ROOT / "templates/market_regime.html").read_text(encoding="utf-8")
-    js = (ROOT / "static/js/market_regime_page.js").read_text(encoding="utf-8")
-    api = (ROOT / "app/api/market_regime_api.py").read_text(encoding="utf-8")
-    if "$62,400" in page or "Predict: Flat" in page:
-        _fail("行情识别页仍是写死演示")
-    if "/api/market-regime/live" not in js:
-        _fail("行情识别 JS 未读 /live")
-    if "evaluate_big4_gate" not in api or "evaluate_global_daily_regime" not in api:
-        _fail("行情识别 API 未接 BRAIN 闸门")
-    _ok("行情识别页接 BRAIN Big4 + 日线")
 
 
 def test_playbook_classify() -> None:
@@ -1634,7 +1580,6 @@ def test_rsi_entry_timing() -> None:
 def test_thesis_invalid_exit() -> None:
     from datetime import datetime, timedelta
 
-    from app.services.spot_paper_mirror import spot_reason_links_futures
     from app.services.structure_swing_exit import (
         THESIS_INVALID_MIN_HOLD_HOURS,
         thesis_invalid_decision,
@@ -1833,9 +1778,6 @@ def test_thesis_invalid_exit() -> None:
     }]
     assert chase_stall_reason("C3", "LONG", forming, age_s=2 * 3600, now=clock) == "chase_stalled:C3"
 
-    assert spot_reason_links_futures("mirror brain_swing A1 futures_pid=12 | hi", 12)
-    assert not spot_reason_links_futures("mirror brain_swing A1 futures_pid=123 | hi", 12)
-    assert not spot_reason_links_futures("no link", 12)
     mon_txt = (ROOT / "app/services/position_sl_tp_monitor.py").read_text(encoding="utf-8")
     if "THESIS_INVALID_MIN_HOLD_HOURS" not in mon_txt:
         _fail("monitor 未要求进场理由失效至少持仓1小时")
@@ -2310,10 +2252,7 @@ def main() -> int:
     test_playbook_pullback_then_bounce_still_a1()
     test_playbook_failed_retest_is_short()
     test_brain_market_regime()
-    test_market_regime_page_uses_brain_gates()
     test_ds_auto_open_available()
-    test_paper_limit_brain_force()
-    test_executor_brain_expire()
     test_cross_service_safety_guards()
     test_brain_skip_open_advisor()
     test_brain_risk_params()

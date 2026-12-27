@@ -44,21 +44,6 @@ def _refresh_settings_cache() -> None:
         pass
 
 
-def _expire_limits_after_direction_change(cursor, *, allow_long=None, allow_short=None) -> int:
-    from app.services.paper_limit_entry import expire_pending_paper_limits_for_side
-
-    n = 0
-    if allow_long is False:
-        n += expire_pending_paper_limits_for_side(
-            cursor, "LONG", "系统禁止做多 (allow_long=0)",
-        )
-    if allow_short is False:
-        n += expire_pending_paper_limits_for_side(
-            cursor, "SHORT", "系统禁止做空 (allow_short=0)",
-        )
-    return n
-
-
 def _set_open_advisor_pair(cursor, enabled: bool) -> None:
     """统一开仓顾问：仅 DeepSeek；Gemini 开仓顾问已下线。"""
     desc_deepseek = 'DeepSeek 模拟开仓顾问: 1=开仓前审核, 不通过则不开仓'
@@ -116,12 +101,10 @@ class TradingDirectionUpdate(BaseModel):
 
 class TradingServicesUpdate(BaseModel):
     """交易服务状态更新"""
+    model_config = {"extra": "forbid"}
     usdt_futures_enabled: Optional[bool] = None
     live_trading_enabled: Optional[bool] = None
     live_close_enabled: Optional[bool] = None       # 2026-05-22 实盘平仓独立开关
-    spot_trading_enabled: Optional[bool] = None      # 2026-05-23 现货交易开关
-    spot_live_enabled: Optional[bool] = None          # 2026-08-21 现货实盘同步
-    spot_close_enabled: Optional[bool] = None         # 2026-05-23 现货自动卖出开关
     gemini_position_advisor_enabled: Optional[bool] = None  # 兼容；映射为 DeepSeek 持仓顾问
     gemini_open_advisor_enabled: Optional[bool] = None      # 兼容；映射为 DeepSeek 开仓顾问
     open_advisor_enabled: Optional[bool] = None             # 统一开仓顾问 (DeepSeek)
@@ -132,11 +115,13 @@ class TradingServicesUpdate(BaseModel):
     live_whitelist_enabled: Optional[bool] = None        # 白名单可开实仓 (与 TOP50 为或关系)
     stop_loss_pct: Optional[float] = None
     take_profit_pct: Optional[float] = None
-    paper_limit_entry_enabled: Optional[bool] = None
-    paper_limit_long_offset_pct: Optional[float] = None   # 0.1~1.0 表示 0.1%~1%
-    paper_limit_short_offset_pct: Optional[float] = None
-    paper_limit_timeout_action: Optional[str] = None      # expire | convert_market
 
+
+def _retired_setting(key: str) -> bool:
+    key = key.strip().lower()
+    return key.startswith(("paper_limit_", "midline_limit_")) or key in {
+        "spot_trading_enabled", "spot_live_enabled", "spot_close_enabled",
+    }
 
 @router.get("/settings")
 async def get_system_settings():
@@ -164,6 +149,8 @@ async def get_system_settings():
         # 转换为字典格式
         result = {}
         for setting in settings:
+            if _retired_setting(setting['setting_key']):
+                continue
             result[setting['setting_key']] = {
                 'value': setting['setting_value'],
                 'description': setting['description']
@@ -190,6 +177,8 @@ async def get_setting(key: str):
     Returns:
         配置项详情
     """
+    if _retired_setting(key):
+        raise HTTPException(status_code=410, detail="该配置已移除")
     try:
         db_config = get_db_config()
         conn = pymysql.connect(**db_config, cursorclass=pymysql.cursors.DictCursor)
@@ -362,12 +351,6 @@ async def update_trading_direction(data: TradingDirectionUpdate):
             """, (value,))
             updates.append(f"做空: {'允许' if data.allow_short else '禁止'}")
 
-        expired = _expire_limits_after_direction_change(
-            cursor, allow_long=data.allow_long, allow_short=data.allow_short,
-        )
-        if expired:
-            updates.append(f"已取消未成交限价 {expired} 笔")
-
         conn.commit()
         cursor.close()
         conn.close()
@@ -383,8 +366,7 @@ async def update_trading_direction(data: TradingDirectionUpdate):
                 'allow_long': data.allow_long,
                 'allow_short': data.allow_short,
                 'updates': updates,
-                'expired_pending_limits': expired,
-                'note': '立即生效：禁止方向不再挂单/开仓，已挂限价已取消',
+                'note': '立即生效，禁止方向不再开仓',
             }
         }
 
@@ -405,6 +387,8 @@ async def update_setting(key: str, data: SystemSetting):
     Returns:
         更新结果
     """
+    if _retired_setting(key):
+        raise HTTPException(status_code=410, detail="该配置已移除")
     try:
         db_config = get_db_config()
         conn = pymysql.connect(**db_config)
@@ -420,34 +404,17 @@ async def update_setting(key: str, data: SystemSetting):
                 updated_at = CURRENT_TIMESTAMP
         """, (key, data.setting_value, data.description))
 
-        expired_n = 0
-        if key in ('allow_long', 'allow_short'):
-            val = str(data.setting_value or '').strip().lower()
-            enabled = val in ('1', 'true', 'yes', 'on')
-            if not enabled:
-                expired_n = _expire_limits_after_direction_change(
-                    cursor,
-                    allow_long=False if key == 'allow_long' else None,
-                    allow_short=False if key == 'allow_short' else None,
-                )
-
         conn.commit()
         cursor.close()
         conn.close()
 
         if key in (
-            'paper_limit_entry_enabled',
-            'paper_limit_long_offset_pct',
-            'paper_limit_short_offset_pct',
-            'paper_limit_timeout_action',
             'allow_long',
             'allow_short',
         ):
             _refresh_settings_cache()
 
         logger.info(f"[OK] 配置项 {key} 已更新为: {data.setting_value}")
-        if expired_n:
-            logger.info(f"[OK] {key}=0 已取消未成交限价 {expired_n} 笔")
 
         return {
             'success': True,
@@ -481,7 +448,6 @@ async def get_trading_services():
             FROM system_settings
             WHERE setting_key IN ('u_futures_trading_enabled',
                                   'live_trading_enabled', 'live_close_enabled',
-                                  'spot_trading_enabled', 'spot_live_enabled', 'spot_close_enabled',
                                   'gemini_position_advisor_enabled',
                                   'gemini_open_advisor_enabled',
                                   'deepseek_position_advisor_enabled',
@@ -490,11 +456,7 @@ async def get_trading_services():
                                   'blacklist_level3_enabled',
                                   'live_top50_required',
                                   'live_whitelist_enabled',
-                                  'stop_loss_pct', 'take_profit_pct',
-                                  'paper_limit_entry_enabled',
-                                  'paper_limit_long_offset_pct',
-                                  'paper_limit_short_offset_pct',
-                                  'paper_limit_timeout_action')
+                                  'stop_loss_pct', 'take_profit_pct')
         """)
 
         settings = cursor.fetchall()
@@ -510,25 +472,18 @@ async def get_trading_services():
             'u_futures_trading_enabled': 'usdt_futures_enabled',
             'live_trading_enabled': 'live_trading_enabled',
             'live_close_enabled': 'live_close_enabled',
-            'spot_trading_enabled': 'spot_trading_enabled',
-            'spot_live_enabled': 'spot_live_enabled',
-            'spot_close_enabled': 'spot_close_enabled',
             'deepseek_position_advisor_enabled': 'deepseek_position_advisor_enabled',
             'deepseek_open_advisor_enabled': 'deepseek_open_advisor_enabled',
             'smart_exit_enabled': 'smart_exit_enabled',
             'blacklist_level3_enabled': 'blacklist_level3_enabled',
             'live_top50_required': 'live_top50_required',
             'live_whitelist_enabled': 'live_whitelist_enabled',
-            'paper_limit_entry_enabled': 'paper_limit_entry_enabled',
         }
 
         result = {
             'usdt_futures_enabled': True,
             'live_trading_enabled': True,
             'live_close_enabled': True,
-            'spot_trading_enabled': False,
-            'spot_live_enabled': False,
-            'spot_close_enabled': False,
             'gemini_explore_enabled': False,
             'gemini_predict_enabled': False,
             'deepseek_explore_enabled': False,
@@ -543,10 +498,6 @@ async def get_trading_services():
             'live_whitelist_enabled': True,
             'stop_loss_pct': 0.03,
             'take_profit_pct': 0.05,
-            'paper_limit_entry_enabled': True,
-            'paper_limit_long_offset_pct': 0.5,
-            'paper_limit_short_offset_pct': 0.5,
-            'paper_limit_timeout_action': 'expire',
         }
 
         for setting in settings:
@@ -555,10 +506,6 @@ async def get_trading_services():
                 result[bool_keys[db_key]] = int(float(setting['setting_value'])) == 1
             elif db_key in ('stop_loss_pct', 'take_profit_pct'):
                 result[db_key] = float(setting['setting_value'])
-            elif db_key in ('paper_limit_long_offset_pct', 'paper_limit_short_offset_pct'):
-                result[db_key] = float(setting['setting_value'])
-            elif db_key == 'paper_limit_timeout_action':
-                result[db_key] = str(setting['setting_value']).strip().lower()
 
         # DB 无 smart_exit_enabled 行时与 smart_trader 运行时一致 (回退 config.yaml)
         if not any(s['setting_key'] == 'smart_exit_enabled' for s in settings):
@@ -629,7 +576,7 @@ async def update_trading_services(data: TradingServicesUpdate):
                     updated_at = NOW()
             """, (value,))
             if data.live_trading_enabled:
-                from app.services.paper_limit_sync_service import skip_all_pending_paper_live_sync
+                from app.services.paper_fill_sync_service import skip_all_pending_paper_live_sync
                 skipped = skip_all_pending_paper_live_sync(cursor)
                 if skipped:
                     updates.append(
@@ -650,47 +597,6 @@ async def update_trading_services(data: TradingServicesUpdate):
             """, (value,))
             status = '启动' if data.live_close_enabled else '暂停'
             updates.append(f"实盘平仓服务: {status}")
-
-        if data.spot_trading_enabled is not None:
-            value = '1' if data.spot_trading_enabled else '0'
-            cursor.execute("""
-                INSERT INTO system_settings (setting_key, setting_value, description, updated_by, updated_at)
-                VALUES ('spot_trading_enabled', %s, '现货交易开关 (1=启用, 0=禁用)', 'web_ui', NOW())
-                ON DUPLICATE KEY UPDATE
-                    setting_value = VALUES(setting_value),
-                    updated_by = 'web_ui',
-                    updated_at = NOW()
-            """, (value,))
-            status = '启动' if data.spot_trading_enabled else '暂停'
-            updates.append(f"现货交易: {status}")
-
-        if data.spot_live_enabled is not None:
-            value = '1' if data.spot_live_enabled else '0'
-            cursor.execute("""
-                INSERT INTO system_settings (setting_key, setting_value, description, updated_by, updated_at)
-                VALUES ('spot_live_enabled', %s, '现货实盘同步 (1=模拟成交瞬间买/卖Binance现货, 0=仅模拟; 打开不回填历史仓)', 'web_ui', NOW())
-                ON DUPLICATE KEY UPDATE
-                    setting_value = VALUES(setting_value),
-                    updated_by = 'web_ui',
-                    updated_at = NOW()
-            """, (value,))
-            if data.spot_live_enabled:
-                updates.append("现货实盘: 启动（仅此后新开模拟现货同步，不回填历史仓）")
-            else:
-                updates.append("现货实盘: 暂停")
-
-        if data.spot_close_enabled is not None:
-            value = '1' if data.spot_close_enabled else '0'
-            cursor.execute("""
-                INSERT INTO system_settings (setting_key, setting_value, description, updated_by, updated_at)
-                VALUES ('spot_close_enabled', %s, '现货自动卖出开关 (1=启用, 0=禁用)', 'web_ui', NOW())
-                ON DUPLICATE KEY UPDATE
-                    setting_value = VALUES(setting_value),
-                    updated_by = 'web_ui',
-                    updated_at = NOW()
-            """, (value,))
-            status = '启动' if data.spot_close_enabled else '暂停'
-            updates.append(f"现货卖出: {status}")
 
         if data.position_advisor_enabled is not None:
             _set_position_advisor_pair(cursor, data.position_advisor_enabled)
@@ -791,66 +697,6 @@ async def update_trading_services(data: TradingServicesUpdate):
                     updated_at = NOW()
             """, (str(data.take_profit_pct),))
             updates.append(f"止盈: {data.take_profit_pct*100:.1f}%")
-
-        if data.paper_limit_entry_enabled is not None:
-            value = '1' if data.paper_limit_entry_enabled else '0'
-            cursor.execute("""
-                INSERT INTO system_settings (setting_key, setting_value, description, updated_by, updated_at)
-                VALUES ('paper_limit_entry_enabled', %s,
-                        '模拟盘限价开仓 (1=挂限价单, 0=市价立即成交)', 'web_ui', NOW())
-                ON DUPLICATE KEY UPDATE
-                    setting_value = VALUES(setting_value),
-                    updated_by = 'web_ui',
-                    updated_at = NOW()
-            """, (value,))
-            updates.append(f"模拟盘限价开仓: {'启用' if data.paper_limit_entry_enabled else '关闭(市价)'}")
-
-        def _clamp_paper_limit_offset(pct: float) -> float:
-            return max(0.1, min(1.0, float(pct)))
-
-        if data.paper_limit_long_offset_pct is not None:
-            pct = _clamp_paper_limit_offset(data.paper_limit_long_offset_pct)
-            cursor.execute("""
-                INSERT INTO system_settings (setting_key, setting_value, description, updated_by, updated_at)
-                VALUES ('paper_limit_long_offset_pct', %s,
-                        '模拟盘做多限价偏移%% (0.1~1.0，低于市价)', 'web_ui', NOW())
-                ON DUPLICATE KEY UPDATE
-                    setting_value = VALUES(setting_value),
-                    updated_by = 'web_ui',
-                    updated_at = NOW()
-            """, (str(pct),))
-            updates.append(f"做多限价偏移: {pct:g}%")
-
-        if data.paper_limit_short_offset_pct is not None:
-            pct = _clamp_paper_limit_offset(data.paper_limit_short_offset_pct)
-            cursor.execute("""
-                INSERT INTO system_settings (setting_key, setting_value, description, updated_by, updated_at)
-                VALUES ('paper_limit_short_offset_pct', %s,
-                        '模拟盘做空限价偏移%% (0.1~1.0，高于市价)', 'web_ui', NOW())
-                ON DUPLICATE KEY UPDATE
-                    setting_value = VALUES(setting_value),
-                    updated_by = 'web_ui',
-                    updated_at = NOW()
-            """, (str(pct),))
-            updates.append(f"做空限价偏移: {pct:g}%")
-
-        if data.paper_limit_timeout_action is not None:
-            action = str(data.paper_limit_timeout_action).strip().lower()
-            if action in ('convert_market', 'market', 'convert'):
-                action = 'convert_market'
-            else:
-                action = 'expire'
-            cursor.execute("""
-                INSERT INTO system_settings (setting_key, setting_value, description, updated_by, updated_at)
-                VALUES ('paper_limit_timeout_action', %s,
-                        '模拟盘限价单超时: expire=放弃, convert_market=转市价', 'web_ui', NOW())
-                ON DUPLICATE KEY UPDATE
-                    setting_value = VALUES(setting_value),
-                    updated_by = 'web_ui',
-                    updated_at = NOW()
-            """, (action,))
-            label = '转市价' if action == 'convert_market' else '放弃'
-            updates.append(f"限价超时: {label}")
 
         conn.commit()
         cursor.close()

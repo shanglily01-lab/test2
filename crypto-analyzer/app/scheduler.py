@@ -705,7 +705,6 @@ class UnifiedDataScheduler:
 
     # ==================== 合约监控任务 ====================
     # 合约止盈止损监控已移至 main.py，由 FastAPI 生命周期管理
-    # 与现货限价单执行器保持一致，都在 main.py 中启动
 
     # ==================== Hyperliquid 数据采集任务 ====================
 
@@ -1175,7 +1174,7 @@ class UnifiedDataScheduler:
         logger.info("     请单独运行: python smart_trader_service.py")
 
         # 3.6 合约持仓监控（已移至 main.py，由 FastAPI 生命周期管理）
-        # 合约止盈止损监控现在在 main.py 中启动，与现货限价单执行器保持一致
+        # 合约止盈止损监控现在在 main.py 中启动
 
         # 4. Ethereum 链上数据
         if self.smart_money_collector:
@@ -1579,28 +1578,6 @@ class UnifiedDataScheduler:
             threading.Thread(target=_run, daemon=True, name="RatingCatchup").start()
 
         _launch_rating_catchup(60)
-
-        # 模拟盘限价单执行器（做多-0.5%/做空+0.5%，30分钟超时取消）
-        def _run_paper_limit_executor():
-            import time
-            try:
-                from app.utils.config_loader import get_db_config
-                db_cfg = get_db_config()
-                from app.trading.futures_trading_engine import FuturesTradingEngine
-                from app.services.futures_limit_order_executor import FuturesLimitOrderExecutor
-                engine = FuturesTradingEngine(db_cfg)
-                executor = FuturesLimitOrderExecutor(db_cfg, engine)
-                logger.info("[限价执行器] scheduler 后台线程已启动 (5s)")
-                while True:
-                    try:
-                        executor.check_and_execute_limit_orders()
-                    except Exception as ex:
-                        logger.error(f"[限价执行器] tick 异常: {ex}")
-                    time.sleep(5)
-            except Exception as e:
-                logger.error(f"[限价执行器] 启动失败: {e}")
-
-        threading.Thread(target=_run_paper_limit_executor, daemon=True, name="PaperLimitExecutor").start()
 
         # 定期打印状态 (每小时)
         schedule.every(1).hours.do(self.print_status)

@@ -3,6 +3,7 @@ Dashboard 快照服务
 每5分钟预计算所有 Dashboard 所需数据并存入 dashboard_snapshot 表，
 前端调用 GET /api/dashboard/snapshot 可在毫秒内获取完整数据。
 """
+from typing import Dict, Optional
 from app.utils.config_loader import get_db_config
 import json
 import time
@@ -38,9 +39,54 @@ def _ensure_table(cursor):
     """)
 
 
+def _trend_to_direction(trend: Optional[str]) -> str:
+    t = (trend or "").strip().upper()
+    if t in ("BULLISH", "LONG", "BULL", "多", "看多"):
+        return "LONG"
+    if t in ("BEARISH", "SHORT", "BEAR", "空", "看空"):
+        return "SHORT"
+    return "NEUTRAL"
+
+
+def _stat(d: Dict, window: str, tf: str) -> Dict:
+    return (d.get(window) or {}).get(tf) or {}
+
+
+def _flatten_signal_row(symbol: str, d: Dict, price: Optional[float], updated_at: str) -> Dict:
+    """把 technical_signals_cache 窗口统计压成页面表格行。"""
+    h1 = _stat(d, "24h", "1h")
+    m15 = _stat(d, "24h", "15m")
+    m5 = _stat(d, "24h", "5m")
+    direction = _trend_to_direction(m15.get("trend") or h1.get("trend"))
+    bull15 = float(m15.get("bullish_pct") or 0)
+    bear15 = float(m15.get("bearish_pct") or 0)
+    if direction == "SHORT":
+        total_score = round(bear15)
+    elif direction == "LONG":
+        total_score = round(bull15)
+    else:
+        total_score = round((bull15 + (100 - bear15)) / 2)
+    h1_score = round(float(h1.get("bullish_pct") or 0) - float(h1.get("bearish_pct") or 0))
+    m15_score = round(bull15 - bear15)
+    return {
+        "symbol": symbol,
+        "price": price,
+        "direction": direction,
+        "total_score": total_score,
+        "h1_score": h1_score,
+        "m15_score": m15_score,
+        "h1_bullish": int(h1.get("bullish_count") or 0),
+        "h1_bearish": int(h1.get("bearish_count") or 0),
+        "m15_bullish": int(m15.get("bullish_count") or 0),
+        "m15_bearish": int(m15.get("bearish_count") or 0),
+        "m5_bullish": int(m5.get("bullish_count") or 0),
+        "m5_bearish": int(m5.get("bearish_count") or 0),
+        "updated_at": updated_at,
+    }
+
+
 def _fetch_signals(cursor):
-    """信号表走 technical_signals_cache（coin_kline_scores EVENT 已下线）。"""
-    from app.api.technical_signals_api import _flatten_signal_row
+    """仪表盘信号摘要使用技术指标缓存。"""
 
     try:
         cursor.execute("""

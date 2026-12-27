@@ -453,7 +453,7 @@ def _breakout_action_opportunity(
 
     detail["should_open"] = True
     detail["reason"] = "high_confidence_4h_breakout_opportunity"
-    detail["mode"] = "open_limit_order"
+    detail["mode"] = "breakout_signal"
     return detail
 
 

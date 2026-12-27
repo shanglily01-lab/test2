@@ -394,20 +394,6 @@ async def get_data_statistics():
             {'name': 'live_trading_accounts',             'label': '实盘账户',        'description': '实盘合约账户信息',            'is_binance': False, 'category': '实盘合约'},
             {'name': 'live_trading_logs',                 'label': '实盘日志',        'description': '实盘交易日志',                'is_binance': False, 'category': '实盘合约'},
             {'name': 'user_api_keys',                     'label': 'API密钥',         'description': '用户Binance API密钥配置',     'is_binance': False, 'category': '实盘合约'},
-            # ---- 现货交易 ----
-            {'name': 'paper_trading_positions',           'label': '现货持仓',        'description': '现货持仓记录',                'is_binance': False, 'category': '现货交易'},
-            {'name': 'paper_trading_orders',              'label': '现货订单',        'description': '现货订单记录',                'is_binance': False, 'category': '现货交易'},
-            {'name': 'paper_trading_trades',              'label': '现货成交',        'description': '现货成交记录',                'is_binance': False, 'category': '现货交易'},
-            {'name': 'paper_trading_accounts',            'label': '现货账户',        'description': '现货账户信息',                'is_binance': False, 'category': '现货交易'},
-            {'name': 'paper_trading_balance_history',     'label': '现货余额历史',    'description': '现货账户余额历史',            'is_binance': False, 'category': '现货交易'},
-            {'name': 'paper_trading_pending_orders',      'label': '现货挂单',        'description': '现货挂单记录',                'is_binance': False, 'category': '现货交易'},
-            {'name': 'paper_trading_signal_executions',   'label': '现货信号执行',    'description': '现货信号执行记录',            'is_binance': False, 'category': '现货交易'},
-            {'name': 'spot_positions',                    'label': '现货持仓V1',      'description': '旧版现货持仓记录',            'is_binance': False, 'category': '现货交易'},
-            {'name': 'spot_positions_v2',                 'label': '现货持仓V2',      'description': '新版现货持仓记录',            'is_binance': False, 'category': '现货交易'},
-            {'name': 'spot_batch_history',                'label': '现货批量历史',    'description': '现货批量操作历史',            'is_binance': False, 'category': '现货交易'},
-            {'name': 'spot_capital_usage',                'label': '现货资金使用',    'description': '现货策略资金占用',            'is_binance': False, 'category': '现货交易'},
-            {'name': 'spot_signals_history',              'label': '现货信号历史',    'description': '现货策略历史信号',            'is_binance': False, 'category': '现货交易'},
-            {'name': 'spot_trading_logs',                 'label': '现货交易日志',    'description': '现货策略操作日志',            'is_binance': False, 'category': '现货交易'},
             # ---- 信号分析 ----
             {'name': 'ema_signals',                       'label': 'EMA信号',         'description': 'EMA技术指标信号',             'is_binance': False, 'category': '信号分析'},
             {'name': 'signal_blacklist',                  'label': '信号黑名单',      'description': '失败信号黑名单',              'is_binance': False, 'category': '信号分析'},
@@ -581,8 +567,6 @@ async def get_table_sample(table_name: str, limit: int = 10):
                 'futures_positions', 'futures_orders', 'futures_trades', 'futures_trading_accounts',
                 # 实盘合约
                 'live_futures_positions', 'live_futures_orders', 'live_futures_trades', 'live_trading_accounts', 'live_trading_logs',
-                # 现货交易
-                'paper_trading_positions', 'paper_trading_orders', 'paper_trading_trades', 'paper_trading_accounts',
                 # 信号分析
                 'ema_signals', 'signal_blacklist', 'signal_component_performance', 'investment_recommendations', 'trading_symbol_rating',
                 # ETF数据

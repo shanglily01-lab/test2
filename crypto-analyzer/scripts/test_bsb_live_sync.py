@@ -20,7 +20,6 @@ import sys
 import time
 from decimal import Decimal, ROUND_DOWN
 from pathlib import Path
-from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,7 +27,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import pymysql
-from app.services.paper_limit_sync_service import decide_live_sync_at_paper_fill
+from app.services.paper_fill_sync_service import decide_live_sync_at_paper_fill
 from app.services.trading_gates import (
     check_live_open_allowed,
     get_live_margin_ratio,
@@ -152,12 +151,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Read-only BSB live-sync test")
     parser.add_argument("--symbol", default="BSB/USDT")
     parser.add_argument("--order-id", type=int, default=0)
-    parser.add_argument("--api-base", default="http://127.0.0.1:9020")
     args = parser.parse_args()
     symbol_arg = args.symbol if "/" in args.symbol else f"{args.symbol}/USDT"
 
     print("=== test_bsb_live_sync (read-only, no order) ===")
-    print(f"api_base={args.api_base}")
 
     conn = pymysql.connect(
         **get_db_config(),
@@ -250,18 +247,9 @@ def main() -> int:
         )
 
     print("\n--- price / size (gates+qty are NOT why BSB/DOGE FAILED) ---")
-    t0 = time.time()
-    local_url = f"{args.api_base.rstrip('/')}/api/futures/price/{quote(symbol, safe='')}"
-    code, body = _http_json(local_url, timeout=5)
-    local_ms = int((time.time() - t0) * 1000)
-    local_px = None
-    if isinstance(body, dict) and body.get("price"):
-        local_px = float(body["price"])
-    _ok(
-        "localhost /api/futures/price",
-        local_px is not None and local_px > 0,
-        f"{local_url} http={code} {local_ms}ms px={local_px} body={body if local_px is None else body.get('source')}",
-    )
+    from app.services.paper_fill_sync_service import PaperFillSyncService
+    local_px = PaperFillSyncService()._get_price(symbol)
+    _ok("PaperSync price", bool(local_px and local_px > 0), f"px={local_px}")
 
     bn_px, bn_detail = _binance_ticker(raw)
     _ok("binance ticker (engine.get_current_price)", bn_px is not None, bn_detail)

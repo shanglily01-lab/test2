@@ -15,24 +15,15 @@ MIDLINE_HOLD_DAYS = MIDLINE_HOLD_HOURS / 24.0
 MIDLINE_LEVERAGE = 5
 MIDLINE_MARGIN_USD = 1000.0
 
-# 限价偏移默认：做多 = 市价 −1%，做空 = 市价 +1%
-DEFAULT_MIDLINE_LIMIT_LONG_OFFSET_PCT = 1.0
-DEFAULT_MIDLINE_LIMIT_SHORT_OFFSET_PCT = 1.0
 DEFAULT_MIDLINE_INTERVAL_HOURS = 4
 MIDLINE_SCAN_INTERVAL_MINUTES = 15
 
-MIDLINE_LIMIT_LONG_OFFSET_PCT = DEFAULT_MIDLINE_LIMIT_LONG_OFFSET_PCT
-MIDLINE_LIMIT_SHORT_OFFSET_PCT = DEFAULT_MIDLINE_LIMIT_SHORT_OFFSET_PCT
-MIDLINE_LIMIT_OFFSET_PCT = MIDLINE_LIMIT_LONG_OFFSET_PCT
 MIDLINE_INTERVAL_HOURS = DEFAULT_MIDLINE_INTERVAL_HOURS
-MIDLINE_LIMIT_TIMEOUT_MINUTES = DEFAULT_MIDLINE_INTERVAL_HOURS * 60
 
 MIDLINE_INTERVAL_HOURS_MIN = 1
 MIDLINE_INTERVAL_HOURS_MAX = 48
 
 MIDLINE_SETTING_INTERVAL_HOURS = "midline_interval_hours"
-MIDLINE_SETTING_LIMIT_LONG_OFFSET_PCT = "midline_limit_long_offset_pct"
-MIDLINE_SETTING_LIMIT_SHORT_OFFSET_PCT = "midline_limit_short_offset_pct"
 
 MIDLINE_SL_PCT = 2.5
 MIDLINE_TP_PCT = 3.0
@@ -66,9 +57,6 @@ LEGACY_MIDLINE_SOURCES = frozenset({
 
 ALL_MIDLINE_SOURCES = MIDLINE_SOURCES | LEGACY_MIDLINE_SOURCES
 
-# A1 回调确认后市价；C1/C3/B2 破位跟风仍市价。摸顶空 B3/C4、A2 仍限价（当前牛市不开）
-MIDLINE_MARKET_PLAYBOOKS = frozenset({"A1", "C1", "B2", "C3"})
-
 # profile -> source
 MIDLINE_PROFILE_SOURCE: Dict[str, str] = {
     "long": "midline_long",
@@ -96,11 +84,6 @@ def is_active_midline_source(source: str) -> bool:
     return (source or "").strip().lower() in MIDLINE_SOURCES
 
 
-def midline_uses_market_entry(playbook: str) -> bool:
-    """A1 回调确认后市价；C1/C3/B2 破位跟风市价。A2/B3/C4 仍限价。"""
-    return str(playbook or "").strip().upper() in MIDLINE_MARKET_PLAYBOOKS
-
-
 def get_midline_sl_pct(playbook: str = "") -> float:
     name = str(playbook or "").strip().upper()
     return float(MIDLINE_SL_BY_PLAYBOOK.get(name, MIDLINE_SL_PCT))
@@ -126,14 +109,6 @@ def _clamp_midline_interval_hours(hours: float) -> int:
     return max(MIDLINE_INTERVAL_HOURS_MIN, min(MIDLINE_INTERVAL_HOURS_MAX, h))
 
 
-def _clamp_midline_limit_offset_pct(pct: float) -> float:
-    from app.services.paper_limit_entry import _clamp_offset_pct
-    try:
-        return _clamp_offset_pct(float(pct), strategy_override=True)
-    except (TypeError, ValueError):
-        return DEFAULT_MIDLINE_LIMIT_LONG_OFFSET_PCT
-
-
 def get_midline_interval_hours() -> int:
     """中线扫描执行周期（小时），读 system_settings.midline_interval_hours。"""
     from app.services.system_settings_loader import get_setting
@@ -141,60 +116,15 @@ def get_midline_interval_hours() -> int:
     return _clamp_midline_interval_hours(raw)
 
 
-def get_midline_limit_long_offset_pct() -> float:
-    from app.services.system_settings_loader import get_setting
-    raw = get_setting(
-        MIDLINE_SETTING_LIMIT_LONG_OFFSET_PCT,
-        str(DEFAULT_MIDLINE_LIMIT_LONG_OFFSET_PCT),
-    )
-    return _clamp_midline_limit_offset_pct(raw)
-
-
-def get_midline_limit_short_offset_pct() -> float:
-    from app.services.system_settings_loader import get_setting
-    raw = get_setting(
-        MIDLINE_SETTING_LIMIT_SHORT_OFFSET_PCT,
-        str(DEFAULT_MIDLINE_LIMIT_SHORT_OFFSET_PCT),
-    )
-    return _clamp_midline_limit_offset_pct(raw)
-
-
-def get_midline_limit_timeout_minutes() -> int:
-    return max(30, MIDLINE_SCAN_INTERVAL_MINUTES * 2)
-
-
 def get_midline_runtime_params() -> dict:
-    long_pct = get_midline_limit_long_offset_pct()
-    short_pct = get_midline_limit_short_offset_pct()
     interval = get_midline_interval_hours()
     return {
         "interval_hours": interval,
         "interval_minutes": MIDLINE_SCAN_INTERVAL_MINUTES,
-        "limit_long_offset_pct": long_pct,
-        "limit_short_offset_pct": short_pct,
-        "limit_offset_pct": long_pct,
-        "limit_timeout_minutes": interval * 60,
         "hold_hours": MIDLINE_HOLD_HOURS,
         "sl_pct": MIDLINE_SL_PCT,
         "tp_pct": MIDLINE_TP_PCT,
     }
-
-
-def get_midline_limit_offset_pct(side: str) -> float:
-    return (
-        get_midline_limit_long_offset_pct()
-        if (side or "").upper() == "LONG"
-        else get_midline_limit_short_offset_pct()
-    )
-
-
-def calc_midline_limit_price(side: str, ref_price: float) -> float:
-    from app.services.paper_limit_entry import calc_paper_limit_price
-    return calc_paper_limit_price(
-        side,
-        ref_price,
-        limit_offset_pct=get_midline_limit_offset_pct(side),
-    )
 
 
 def midline_source_sql_not_in(column: str = "source") -> str:

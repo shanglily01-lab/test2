@@ -293,24 +293,6 @@
 <div class="toggle-thumb absolute right-1 top-1 w-4 h-4 bg-primary rounded-full transition-all duration-200"></div>
 </div>
 </div>
-<div class="cfg-row">
-<div class="flex items-center gap-2 min-w-0">
-<span class="material-symbols-outlined text-[#f0b90b] text-xl shrink-0">currency_bitcoin</span>
-<div><div class="text-sm font-medium text-slate-200">现货交易</div><p class="text-[11px] text-slate-500">模拟镜像: BRAIN A1 回调买 + DeepSeek 多单 · 仅 L0 · 500U/单</p></div>
-</div>
-<div id="spotTradingToggle" data-enabled="false" class="w-12 h-6 shrink-0 bg-primary-container/30 rounded-full relative cursor-pointer transition-colors duration-200">
-<div class="toggle-thumb absolute right-1 top-1 w-4 h-4 bg-primary rounded-full transition-all duration-200"></div>
-</div>
-</div>
-<div class="cfg-row">
-<div class="flex items-center gap-2 min-w-0">
-<span class="material-symbols-outlined text-[#f0b90b] text-xl shrink-0">payments</span>
-<div><div class="text-sm font-medium text-slate-200">现货实盘</div><p class="text-[11px] text-slate-500">开则模拟成交瞬间同步买/卖 Binance 现货 500U；打开不回填历史仓</p></div>
-</div>
-<div id="spotLiveToggle" data-enabled="false" class="w-12 h-6 shrink-0 bg-primary-container/30 rounded-full relative cursor-pointer transition-colors duration-200">
-<div class="toggle-thumb absolute right-1 top-1 w-4 h-4 bg-primary rounded-full transition-all duration-200"></div>
-</div>
-</div>
 </div>
 </section>
 
@@ -362,47 +344,6 @@
 <span class="absolute right-3 top-2.5 text-slate-500 text-xs font-mono">%</span>
 </div>
 </div>
-</div>
-<div class="cfg-row mt-4">
-<div class="flex items-center gap-2 min-w-0">
-<span class="material-symbols-outlined text-amber-400 text-xl shrink-0">price_check</span>
-<div>
-<div class="text-sm font-medium text-slate-200">模拟盘限价开仓</div>
-<p class="text-[11px] text-slate-500">关 → 模拟策略市价立即成交；开 → 挂限价单等待回调</p>
-</div>
-</div>
-<div id="paperLimitToggle" data-enabled="true" class="w-12 h-6 shrink-0 bg-primary-container/30 rounded-full relative cursor-pointer transition-colors duration-200">
-<div class="toggle-thumb absolute right-1 top-1 w-4 h-4 bg-primary rounded-full transition-all duration-200"></div>
-</div>
-</div>
-<div class="grid grid-cols-2 gap-4 mt-4" id="paperLimitOffsetRow">
-<div>
-<label class="block text-[10px] uppercase tracking-wider text-slate-500 mb-2">做多限价偏移 %</label>
-<div class="relative">
-<input id="paperLimitLongOffsetInput" class="w-full bg-[#151a20] border border-slate-800 rounded-xl py-3 pl-3 pr-8 text-slate-100 font-mono text-sm focus:ring-1 focus:ring-[#49f4c8]/40" type="number" min="0.1" max="1" step="0.1" value="0.5"/>
-<span class="absolute right-3 top-2.5 text-slate-500 text-xs font-mono">%</span>
-</div>
-<p class="text-[10px] text-slate-600 mt-1">低于市价，0.1~1.0</p>
-</div>
-<div>
-<label class="block text-[10px] uppercase tracking-wider text-slate-500 mb-2">做空限价偏移 %</label>
-<div class="relative">
-<input id="paperLimitShortOffsetInput" class="w-full bg-[#151a20] border border-slate-800 rounded-xl py-3 pl-3 pr-8 text-slate-100 font-mono text-sm focus:ring-1 focus:ring-[#49f4c8]/40" type="number" min="0.1" max="1" step="0.1" value="0.5"/>
-<span class="absolute right-3 top-2.5 text-slate-500 text-xs font-mono">%</span>
-</div>
-<p class="text-[10px] text-slate-600 mt-1">高于市价，0.1~1.0</p>
-</div>
-</div>
-<div class="mt-4" id="paperLimitTimeoutRow">
-<label class="block text-xs text-slate-500 mb-2">限价单超时（默认 30 分钟）</label>
-<div class="relative">
-<select id="paperLimitTimeoutSelect" class="w-full bg-[#151a20] border border-slate-800 rounded-xl py-3 px-3 pr-10 text-slate-200 text-sm font-mono appearance-none focus:ring-1 focus:ring-[#49f4c8]/40 focus:border-[#49f4c8]/30">
-<option value="expire" selected="">放弃（取消挂单）</option>
-<option value="convert_market">转市价单成交</option>
-</select>
-<span class="material-symbols-outlined absolute right-2 top-2.5 text-slate-500 pointer-events-none text-lg">expand_more</span>
-</div>
-<p class="text-[10px] text-slate-600 mt-1">超时未触及限价时的处理方式</p>
 </div>
 <div class="cfg-row mt-4">
 <div class="flex items-center gap-2 min-w-0">
@@ -610,8 +551,6 @@
                 setToggle('openAdvisorToggle', svc.open_advisor_enabled !== false);
                 setToggle('smartExitToggle', !!svc.smart_exit_enabled);
                 setToggle('liveWhitelistToggle', svc.live_whitelist_enabled !== false);
-                setToggle('spotTradingToggle',  !!svc.spot_trading_enabled);
-                setToggle('spotLiveToggle', !!svc.spot_live_enabled);
                 setToggle('big4Toggle',
                     big4Setting.value === '1' ||
                     big4Setting.value === 'true' ||
@@ -628,22 +567,6 @@
                 if (slEl && svc.stop_loss_pct != null) slEl.value = (parseFloat(svc.stop_loss_pct) * 100).toFixed(1);
                 const tpEl = document.getElementById('takeProfitInput');
                 if (tpEl && svc.take_profit_pct != null) tpEl.value = (parseFloat(svc.take_profit_pct) * 100).toFixed(1);
-
-                setToggle('paperLimitToggle', svc.paper_limit_entry_enabled !== false);
-                const plLongEl = document.getElementById('paperLimitLongOffsetInput');
-                if (plLongEl && svc.paper_limit_long_offset_pct != null) {
-                    plLongEl.value = parseFloat(svc.paper_limit_long_offset_pct).toFixed(1);
-                }
-                const plShortEl = document.getElementById('paperLimitShortOffsetInput');
-                if (plShortEl && svc.paper_limit_short_offset_pct != null) {
-                    plShortEl.value = parseFloat(svc.paper_limit_short_offset_pct).toFixed(1);
-                }
-                const plTimeoutEl = document.getElementById('paperLimitTimeoutSelect');
-                if (plTimeoutEl) {
-                    plTimeoutEl.value = svc.paper_limit_timeout_action === 'convert_market'
-                        ? 'convert_market' : 'expire';
-                }
-                updatePaperLimitOffsetUi();
 
                 // 最大持仓数量
                 const mpEl = document.getElementById('maxPositionsInput');
@@ -680,77 +603,6 @@
                 return false;
             }
         });
-
-        function clampPaperLimitOffset(val) {
-            var n = parseFloat(val);
-            if (isNaN(n)) return 0.5;
-            return Math.max(0.1, Math.min(1.0, n));
-        }
-
-        function updatePaperLimitOffsetUi() {
-            var enabled = getToggle('paperLimitToggle');
-            var row = document.getElementById('paperLimitOffsetRow');
-            if (!row) return;
-            row.style.opacity = enabled ? '1' : '0.45';
-            var timeoutRow = document.getElementById('paperLimitTimeoutRow');
-            if (timeoutRow) timeoutRow.style.opacity = enabled ? '1' : '0.45';
-            ['paperLimitLongOffsetInput', 'paperLimitShortOffsetInput', 'paperLimitTimeoutSelect'].forEach(function (id) {
-                var el = document.getElementById(id);
-                if (el) el.disabled = !enabled;
-            });
-        }
-
-        async function savePaperLimitOffsets() {
-            var longPct = clampPaperLimitOffset(document.getElementById('paperLimitLongOffsetInput')?.value);
-            var shortPct = clampPaperLimitOffset(document.getElementById('paperLimitShortOffsetInput')?.value);
-            document.getElementById('paperLimitLongOffsetInput').value = longPct.toFixed(1);
-            document.getElementById('paperLimitShortOffsetInput').value = shortPct.toFixed(1);
-            await apiPut('/trading-services', {
-                paper_limit_long_offset_pct: longPct,
-                paper_limit_short_offset_pct: shortPct
-            });
-        }
-
-        bindToggle('paperLimitToggle', async function (enabled) {
-            try {
-                await apiPut('/trading-services', { paper_limit_entry_enabled: enabled });
-                updatePaperLimitOffsetUi();
-                showToast('模拟盘限价开仓已' + (enabled ? '开启' : '关闭(改市价)'), false);
-            } catch (err) {
-                showToast('保存失败: ' + err.message, true);
-                return false;
-            }
-        });
-
-        ['paperLimitLongOffsetInput', 'paperLimitShortOffsetInput'].forEach(function (id) {
-            var el = document.getElementById(id);
-            if (!el) return;
-            el.addEventListener('change', async function () {
-                if (!getToggle('paperLimitToggle')) return;
-                try {
-                    await savePaperLimitOffsets();
-                    showToast('限价偏移已保存', false);
-                } catch (err) {
-                    showToast('保存失败: ' + err.message, true);
-                }
-            });
-        });
-
-        var plTimeoutSel = document.getElementById('paperLimitTimeoutSelect');
-        if (plTimeoutSel) {
-            plTimeoutSel.addEventListener('change', async function () {
-                if (!getToggle('paperLimitToggle')) return;
-                try {
-                    await apiPut('/trading-services', {
-                        paper_limit_timeout_action: plTimeoutSel.value
-                    });
-                    var label = plTimeoutSel.value === 'convert_market' ? '转市价' : '放弃';
-                    showToast('限价超时已设为: ' + label, false);
-                } catch (err) {
-                    showToast('保存失败: ' + err.message, true);
-                }
-            });
-        }
 
         // U本位模拟交易
         bindToggle('usdtToggle', async function (enabled) {
@@ -829,27 +681,6 @@
             }
         });
 
-        // 现货交易
-        bindToggle('spotTradingToggle', async function (enabled) {
-            try {
-                await apiPut('/trading-services', { spot_trading_enabled: enabled });
-                showToast('现货交易已' + (enabled ? '开启' : '关闭'), false);
-            } catch (err) {
-                showToast('保存失败: ' + err.message, true);
-                return false;
-            }
-        });
-
-        bindToggle('spotLiveToggle', async function (enabled) {
-            try {
-                await apiPut('/trading-services', { spot_live_enabled: enabled });
-                showToast('现货实盘已' + (enabled ? '开启（仅新开仓同步）' : '关闭'), false);
-            } catch (err) {
-                showToast('保存失败: ' + err.message, true);
-                return false;
-            }
-        });
-
         // Big4趋势过滤
         bindToggle('big4Toggle', async function (enabled) {
             try {
@@ -891,8 +722,6 @@
                     const hours = parseInt(maxHoldSel ? maxHoldSel.value : '6', 10);
                     const slVal = parseFloat(document.getElementById('stopLossInput')?.value || '2') / 100;
                     const tpVal = parseFloat(document.getElementById('takeProfitInput')?.value || '6') / 100;
-                    const plLongVal = clampPaperLimitOffset(document.getElementById('paperLimitLongOffsetInput')?.value || '0.5');
-                    const plShortVal = clampPaperLimitOffset(document.getElementById('paperLimitShortOffsetInput')?.value || '0.5');
                     const mpVal = parseInt(document.getElementById('maxPositionsInput')?.value || '50', 10);
 
                     await Promise.all([
@@ -905,14 +734,8 @@
                             usdt_futures_enabled: getToggle('usdtToggle'),
                             smart_exit_enabled: getToggle('smartExitToggle'),
                             live_whitelist_enabled: getToggle('liveWhitelistToggle'),
-                            spot_trading_enabled: getToggle('spotTradingToggle'),
-                            spot_live_enabled: getToggle('spotLiveToggle'),
                             stop_loss_pct: slVal,
-                            take_profit_pct: tpVal,
-                            paper_limit_entry_enabled: getToggle('paperLimitToggle'),
-                            paper_limit_long_offset_pct: plLongVal,
-                            paper_limit_short_offset_pct: plShortVal,
-                            paper_limit_timeout_action: document.getElementById('paperLimitTimeoutSelect')?.value || 'expire'
+                            take_profit_pct: tpVal
                         }),
                         apiPut('/big4-filter', { enabled: getToggle('big4Toggle') }),
                         apiPut('/max-hold-hours', { hours: hours }),

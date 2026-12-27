@@ -149,7 +149,7 @@ def get_sl_tp_decimal() -> tuple[float, float]:
 
 
 def get_sl_tp_pct_points() -> tuple[float, float]:
-    """开仓用百分点（3.0=3%），与 paper_limit_entry / futures_trading_engine 一致。"""
+    """开仓用百分点（3.0=3%），与 paper_account / futures_trading_engine 一致。"""
     sl, tp = get_sl_tp_decimal()
     return sl * 100.0, tp * 100.0
 

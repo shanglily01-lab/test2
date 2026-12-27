@@ -165,20 +165,6 @@ button,a,label,select { -webkit-tap-highlight-color:transparent; }
                 <span class="text-sm font-medium">持仓顾问 <span class="text-[10px] text-red-400">(实盘可平仓)</span></span>
                 <div class="toggle-wrap"><div id="positionAdvisorToggle" data-enabled="false" class="w-12 h-6 shrink-0 bg-primary-container/30 rounded-full relative cursor-pointer transition-colors duration-200 touch-manipulation"><div class="toggle-thumb absolute right-1 top-1 w-4 h-4 bg-primary rounded-full shadow-[0_0_8px_rgba(73,244,200,0.5)] transition-all duration-200"></div></div></div>
             </div>
-            <div class="setting-row flex items-center justify-between px-4 border-b border-outline-variant/10">
-                <div class="flex flex-col py-3 pr-4">
-                    <span class="text-sm font-medium">现货交易</span>
-                    <span class="text-[10px] text-on-surface-variant mt-0.5">模拟镜像 A1 / DeepSeek 多单</span>
-                </div>
-                <div class="toggle-wrap"><div id="spotTradingToggle" data-enabled="false" class="w-12 h-6 shrink-0 bg-primary-container/30 rounded-full relative cursor-pointer transition-colors duration-200 touch-manipulation"><div class="toggle-thumb absolute right-1 top-1 w-4 h-4 bg-primary rounded-full shadow-[0_0_8px_rgba(73,244,200,0.5)] transition-all duration-200"></div></div></div>
-            </div>
-            <div class="setting-row flex items-center justify-between px-4">
-                <div class="flex flex-col py-3 pr-4">
-                    <span class="text-sm font-medium">现货实盘</span>
-                    <span class="text-[10px] text-on-surface-variant mt-0.5">开则同步买/卖 · 500U · 不回填</span>
-                </div>
-                <div class="toggle-wrap"><div id="spotLiveToggle" data-enabled="false" class="w-12 h-6 shrink-0 bg-primary-container/30 rounded-full relative cursor-pointer transition-colors duration-200 touch-manipulation"><div class="toggle-thumb absolute right-1 top-1 w-4 h-4 bg-primary rounded-full shadow-[0_0_8px_rgba(73,244,200,0.5)] transition-all duration-200"></div></div></div>
-            </div>
         </div>
     </section>
 
@@ -297,17 +283,9 @@ button,a,label,select { -webkit-tap-highlight-color:transparent; }
             <span class="material-symbols-outlined text-[22px] mb-0.5" style="font-variation-settings:'FILL' 1;">settings</span>
             <span class="text-[10px] font-semibold uppercase tracking-wide">设置</span>
         </a>
-        <a class="flex flex-col items-center justify-center text-[#a8abb2] hover:text-[#49f4c8] transition-colors min-w-[64px] h-full" href="/m/futures">
-            <span class="material-symbols-outlined text-[22px] mb-0.5">candlestick_chart</span>
-            <span class="text-[10px] font-semibold uppercase tracking-wide">U本位</span>
-        </a>
         <a class="flex flex-col items-center justify-center text-[#a8abb2] hover:text-[#49f4c8] transition-colors min-w-[64px] h-full" href="/m/manual">
             <span class="material-symbols-outlined text-[22px] mb-0.5">menu_book</span>
             <span class="text-[10px] font-semibold uppercase tracking-wide">手册</span>
-        </a>
-        <a class="flex flex-col items-center justify-center text-[#a8abb2] hover:text-[#49f4c8] transition-colors min-w-[64px] h-full" href="/m/spot">
-            <span class="material-symbols-outlined text-[22px] mb-0.5">currency_exchange</span>
-            <span class="text-[10px] font-semibold uppercase tracking-wide">现货</span>
         </a>
         <a class="flex flex-col items-center justify-center text-[#a8abb2] hover:text-[#49f4c8] transition-colors min-w-[64px] h-full" href="/m/live">
             <span class="material-symbols-outlined text-[22px] mb-0.5">sensors</span>
@@ -477,8 +455,6 @@ async function loadAll() {
             setToggle('positionAdvisorToggle', d.position_advisor_enabled !== false);
             setToggle('smartExitToggle', d.smart_exit_enabled);
             setToggle('liveWhitelistToggle', d.live_whitelist_enabled !== false);
-            setToggle('spotTradingToggle', !!d.spot_trading_enabled);
-            setToggle('spotLiveToggle', !!d.spot_live_enabled);
             setPill('usdtStatus', d.usdt_futures_enabled);
             setPill('liveStatus', d.live_trading_enabled);
             // 止损止盈
@@ -515,8 +491,6 @@ async function save(type) {
             position_advisor_enabled: getToggle('positionAdvisorToggle'),
             smart_exit_enabled: getToggle('smartExitToggle'),
             live_whitelist_enabled: getToggle('liveWhitelistToggle'),
-            spot_trading_enabled: getToggle('spotTradingToggle'),
-            spot_live_enabled: getToggle('spotLiveToggle'),
         };
         const r = await fetch(`${SYS}/trading-services`, {
             method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)
@@ -578,7 +552,7 @@ async function initLock() {
 }
 
 // 绑定所有 toggle 点击事件
-['usdtToggle','liveToggle','liveCloseToggle','positionAdvisorToggle','smartExitToggle','liveWhitelistToggle','spotTradingToggle','spotLiveToggle'].forEach(id => bindToggle(id, 'services'));
+['usdtToggle','liveToggle','liveCloseToggle','positionAdvisorToggle','smartExitToggle','liveWhitelistToggle'].forEach(id => bindToggle(id, 'services'));
 ['longToggle','shortToggle'].forEach(id => bindToggle(id, 'direction', updateDirectionSummary));
 bindToggle('big4Toggle', 'big4');
 

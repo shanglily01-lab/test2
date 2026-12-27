@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import pymysql
-from app.services.paper_limit_entry import PAPER_ACCOUNT_ID, is_paper_futures_account
+from app.services.paper_account import PAPER_ACCOUNT_ID, is_paper_futures_account
 from app.trading.futures_trading_engine import _update_account_total_equity
 from app.utils.config_loader import get_db_config
 from update_account_stats import update_account_statistics

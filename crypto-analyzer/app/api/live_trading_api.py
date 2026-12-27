@@ -5,7 +5,7 @@
 
 from fastapi import APIRouter, HTTPException, Query, Depends, Request
 from pydantic import BaseModel, Field
-from typing import Optional, List, Dict, Any
+from typing import Literal, Optional, List, Dict, Any
 from decimal import Decimal
 from loguru import logger
 import pymysql
@@ -218,7 +218,8 @@ class OpenPositionRequest(BaseModel):
     quantity: Optional[float] = Field(default=None, gt=0, description="开仓数量（与quantity_pct二选一）")
     quantity_pct: Optional[float] = Field(default=None, gt=0, le=50, description="资金占比百分比（1-50%）")
     leverage: int = Field(default=5, ge=1, le=125, description="杠杆倍数")
-    limit_price: Optional[float] = Field(default=None, description="限价（None为市价）")
+    model_config = {"extra": "forbid"}
+    order_type: Literal["MARKET"] = "MARKET"
     stop_loss_pct: Optional[float] = Field(default=None, description="止损百分比")
     take_profit_pct: Optional[float] = Field(default=None, description="止盈百分比")
     stop_loss_price: Optional[float] = Field(default=None, description="止损价格")
@@ -557,9 +558,7 @@ async def open_position(
             available_balance = Decimal(str(balance_result.get('available', 0)))
 
             # 获取当前价格
-            price = request.limit_price
-            if price is None:
-                price = float(engine.get_current_price(request.symbol))
+            price = float(engine.get_current_price(request.symbol))
 
             if price <= 0:
                 raise HTTPException(status_code=400, detail="无法获取有效价格")
@@ -573,7 +572,7 @@ async def open_position(
                        f"保证金={margin_to_use:.2f} 数量={quantity:.6f}")
 
         logger.info(f"[实盘API] 收到开仓请求: {request.symbol} {position_side} "
-                   f"{quantity} @ {request.limit_price or '市价'}")
+                   f"{quantity} @ 市价")
 
         result = engine.open_position(
             account_id=request.account_id,
@@ -581,7 +580,6 @@ async def open_position(
             position_side=position_side,
             quantity=Decimal(str(quantity)),
             leverage=request.leverage,
-            limit_price=Decimal(str(request.limit_price)) if request.limit_price else None,
             stop_loss_pct=Decimal(str(request.stop_loss_pct)) if request.stop_loss_pct else None,
             take_profit_pct=Decimal(str(request.take_profit_pct)) if request.take_profit_pct else None,
             stop_loss_price=Decimal(str(request.stop_loss_price)) if request.stop_loss_price else None,

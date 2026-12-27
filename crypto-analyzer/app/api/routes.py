@@ -49,7 +49,6 @@ async def api_info():
         "endpoints": [
             "/api/dashboard",
             "/api/prices",
-            "/api/analysis/{symbol}",
             "/api/kline/{symbol}",
             "/api/news",
             "/api/sentiment/{symbol}",
@@ -88,21 +87,6 @@ async def get_prices(limit: int = 20, session: Session = Depends(get_db_session)
         return {"success": True, "data": prices}
     except Exception as e:
         logger.error(f"获取价格失败: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@router.get("/api/analysis/{symbol}")
-async def get_analysis(symbol: str, session: Session = Depends(get_db_session)):
-    """
-    获取指定币种的详细分析
-    包含: 技术指标、投资建议、新闻情绪
-    """
-    try:
-        analysis_service = AnalysisService(session)
-        advice = analysis_service.generate_investment_advice(symbol)
-        return {"success": True, "data": advice}
-    except Exception as e:
-        logger.error(f"获取分析失败: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -408,109 +392,6 @@ async def get_smart_money_dashboard():
         }
     except Exception as e:
         logger.error(f"获取聪明钱仪表盘失败: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@router.get("/api/ema-signals")
-async def get_ema_signals(
-    limit: int = 20,
-    signal_type: Optional[str] = None,
-    days: int = 2,
-    hours: Optional[int] = None,
-    session: Session = Depends(get_db_session)
-):
-    """
-    获取EMA信号列表
-
-    Args:
-        limit: 返回数量限制
-        signal_type: 信号类型过滤 (BUY或SELL)
-        days: 查询最近N天的信号 (默认2天)
-        hours: 查询最近N小时的信号 (优先级高于days)
-
-    Returns:
-        EMA信号列表
-    """
-    try:
-        # 构建查询 - 添加时间范围过滤
-        if hours is not None:
-            # 使用UTC时间确保时区一致性
-            from datetime import datetime, timedelta, timezone
-            cutoff_time = datetime.now(timezone.utc) - timedelta(hours=hours)
-            query = """
-                SELECT
-                    symbol, timeframe, signal_type, signal_strength,
-                    timestamp, price, short_ema, long_ema,
-                    ema_config, volume_ratio, volume_type, price_change_pct, ema_distance_pct,
-                    created_at
-                FROM ema_signals
-                WHERE timestamp >= DATE_SUB(NOW(), INTERVAL :hours HOUR)
-            """
-            params = {'limit': limit, 'hours': hours}
-        else:
-            query = """
-                SELECT
-                    symbol, timeframe, signal_type, signal_strength,
-                    timestamp, price, short_ema, long_ema,
-                    ema_config, volume_ratio, volume_type, price_change_pct, ema_distance_pct,
-                    created_at
-                FROM ema_signals
-                WHERE timestamp >= DATE_SUB(NOW(), INTERVAL :days DAY)
-            """
-            params = {'limit': limit, 'days': days}
-
-        if signal_type:
-            query += " AND signal_type = :signal_type"
-            params['signal_type'] = signal_type.upper()
-
-        query += " ORDER BY timestamp DESC LIMIT :limit"
-
-        result = session.execute(text(query), params)
-        signals = []
-        
-        # 获取当前时间（用于前端过滤，使用UTC时间）
-        from datetime import datetime, timedelta, timezone
-        cutoff_time = datetime.now(timezone.utc) - timedelta(hours=hours if hours is not None else (days * 24))
-        # 转换为naive datetime以便与数据库中的时间比较
-        cutoff_time = cutoff_time.replace(tzinfo=None)
-
-        for row in result:
-            volume_ratio = float(row.volume_ratio) if row.volume_ratio else 0.0
-            # 确保时间戳正确转换
-            timestamp = row.timestamp
-            if timestamp and hasattr(timestamp, 'isoformat'):
-                timestamp_str = timestamp.isoformat()
-            elif timestamp:
-                timestamp_str = str(timestamp)
-            else:
-                timestamp_str = None
-                
-            signals.append({
-                'symbol': row.symbol,
-                'timeframe': row.timeframe,
-                'signal_type': row.signal_type,
-                'signal_strength': row.signal_strength,
-                'timestamp': timestamp_str,
-                'price': float(row.price),
-                'short_ema': float(row.short_ema),
-                'long_ema': float(row.long_ema),
-                'ema_config': row.ema_config,
-                'volume_ratio': volume_ratio,
-                'volume_type': row.volume_type if hasattr(row, 'volume_type') and row.volume_type else ('放量' if volume_ratio > 1 else '缩量'),  # 成交量类型
-                'volume_multiple': volume_ratio,  # 添加 volume_multiple 字段，前端使用
-                'price_change_pct': float(row.price_change_pct),
-                'ema_distance_pct': float(row.ema_distance_pct),
-                'created_at': row.created_at.isoformat() if row.created_at else None
-            })
-
-        return {
-            "success": True,
-            "data": signals,
-            "count": len(signals)
-        }
-
-    except Exception as e:
-        logger.error(f"获取EMA信号失败: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

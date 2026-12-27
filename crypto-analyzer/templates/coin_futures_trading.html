@@ -38,9 +38,6 @@ tailwind.config = {
 <main class="ml-[240px] flex-1 h-screen flex flex-col bg-background overflow-hidden">
 <header class="fixed top-0 right-0 left-[240px] h-16 bg-[#0a0f14]/80 backdrop-blur-xl flex items-center justify-between px-8 z-40 border-b border-outline-variant/10">
 <h2 class="font-headline font-bold text-lg tracking-tight">交易记录</h2>
-<a href="/futures_trading" class="text-xs text-primary hover:underline flex items-center gap-1">
-  <span class="material-symbols-outlined text-[16px]">arrow_back</span>返回合约交易
-</a>
 </header>
 
 <div class="mt-16 p-8 flex-1 overflow-y-auto space-y-6">
@@ -265,7 +262,7 @@ async function loadHistory(page) {
   var controller = new AbortController();
   var timeoutId = setTimeout(function() { controller.abort(); }, 10000);
   try {
-    var res = await fetch('/api/futures/trades?account_id=' + ACCOUNT_ID + '&page=' + _historyPage + '&page_size=' + _historyPageSize, {signal: controller.signal});
+    var res = await fetch('/api/trade-history/trades?account_id=' + ACCOUNT_ID + '&page=' + _historyPage + '&page_size=' + _historyPageSize, {signal: controller.signal});
     if (!res.ok) throw new Error('HTTP ' + res.status);
     var data = await res.json();
     _historyAllTrades = Array.isArray(data) ? data : (Array.isArray(data.data) ? data.data : []);
@@ -282,7 +279,7 @@ async function loadHistory(page) {
 
 async function loadAccountInfo() {
   try {
-    var res = await fetch('/api/futures/account/' + ACCOUNT_ID);
+    var res = await fetch('/api/trade-history/account/' + ACCOUNT_ID);
     if (!res.ok) return;
     var data = await res.json();
     var acc = data.data || data;

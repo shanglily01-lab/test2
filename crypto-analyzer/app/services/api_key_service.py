@@ -87,7 +87,7 @@ class APIKeyService:
         account_name: str,
         api_key: str,
         api_secret: str,
-        permissions: str = 'spot,futures',
+        permissions: str = 'futures',
         is_testnet: bool = False,
         max_position_value: float = 1000.0,
         max_daily_loss: float = 100.0,

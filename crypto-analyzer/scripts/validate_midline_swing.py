@@ -418,30 +418,11 @@ def test_breakout_action_opportunity() -> None:
 
 
 def test_midline_market_follow_breakouts() -> None:
-    print("[2b] midline A1/C1/C3/B2 market; B3/C4/A2 limit")
-    from inspect import signature
-    from app.services.midline_swing_config import midline_uses_market_entry, MIDLINE_MARKET_PLAYBOOKS
-    from app.services.paper_limit_entry import create_paper_limit_order
-
-    assert MIDLINE_MARKET_PLAYBOOKS == frozenset({"A1", "C1", "B2", "C3"})
-    assert midline_uses_market_entry("C1") is True
-    assert midline_uses_market_entry("C3") is True
-    assert midline_uses_market_entry("B2") is True
-    assert midline_uses_market_entry("B3") is False
-    assert midline_uses_market_entry("C4") is False
-    assert midline_uses_market_entry("A1") is True
-    assert midline_uses_market_entry("A2") is False
-    assert "force_market" in signature(create_paper_limit_order).parameters
     scanner = (ROOT / "app/services/midline_swing_scanner.py").read_text(encoding="utf-8")
     if "follow_breakout=True" not in scanner:
         _fail("中线扫描未对 C3 启用破位跟风")
     if "big4_not_long_blocks_C3" in scanner or "big4_long_blocks_short" in scanner:
         _fail("中线扫描仍按大盘多空拦截剧本")
-    entry = (ROOT / "app/services/paper_limit_entry.py").read_text(encoding="utf-8")
-    if "return _open_paper_market_position" not in entry:
-        _fail("paper_limit_entry 缺少市价开仓路径")
-    if "忽略 BRAIN 市价请求" not in entry:
-        _fail("paper_limit_entry 未挡住 BRAIN 市价旁路")
     from app.services.trading_gates import check_symbol_tp_reentry_cooldown, SYMBOL_TP_REENTRY_COOLDOWN_HOURS
     from app.services.entry_timing import C3_BLOWOFF_SIGNALS, C3_PRE_BREAK_EXCLUDE_BARS
     assert SYMBOL_TP_REENTRY_COOLDOWN_HOURS == 4
@@ -450,36 +431,7 @@ def test_midline_market_follow_breakouts() -> None:
     gate = (ROOT / "app/services/paper_open_gate.py").read_text(encoding="utf-8")
     if "check_symbol_tp_reentry_cooldown" not in gate:
         _fail("开仓闸门未接止盈再入冷却")
-    _ok("A1/C1/C3/B2 midline market; B3/C4/A2 stay limit; chase/TP cooldown wired")
-
-
-def test_limit_price() -> None:
-    print("[3] limit price +/-1% default")
-    from app.services.paper_limit_entry import calc_paper_limit_price
-    from app.services.midline_swing_config import (
-        DEFAULT_MIDLINE_LIMIT_LONG_OFFSET_PCT,
-        DEFAULT_MIDLINE_LIMIT_SHORT_OFFSET_PCT,
-        get_midline_limit_offset_pct,
-        is_midline_source,
-        MIDLINE_SL_PCT,
-        MIDLINE_TP_PCT,
-        MIDLINE_HOLD_HOURS,
-    )
-
-    assert DEFAULT_MIDLINE_LIMIT_LONG_OFFSET_PCT == 1.0
-    assert DEFAULT_MIDLINE_LIMIT_SHORT_OFFSET_PCT == 1.0
-    assert MIDLINE_SL_PCT == 2.5 and MIDLINE_TP_PCT == 3.0
-    assert MIDLINE_HOLD_HOURS == 8
-    long_pct = get_midline_limit_offset_pct("LONG")
-    short_pct = get_midline_limit_offset_pct("SHORT")
-    lp = calc_paper_limit_price("LONG", 100.0, limit_offset_pct=long_pct)
-    sp = calc_paper_limit_price("SHORT", 100.0, limit_offset_pct=short_pct)
-    assert abs(lp - (100.0 * (1 - long_pct / 100))) < 0.01, lp
-    assert abs(sp - (100.0 * (1 + short_pct / 100))) < 0.01, sp
-    assert is_midline_source("midline_long")
-    _ok(f"LONG @ {lp} (-{long_pct}%), SHORT @ {sp} (+{short_pct}%)")
-
-
+    _ok("midline breakout and TP cooldown")
 def test_live_sync_whitelist() -> None:
     print("[3b] live sync: midline IN LIVE_SYNC (v2 only; legacy out)")
     from app.services.trading_gates import LIVE_SYNC_SOURCES, should_sync_live_for_source
@@ -637,7 +589,6 @@ def main() -> None:
     test_imports()
     test_breakout_action_opportunity()
     test_midline_market_follow_breakouts()
-    test_limit_price()
     test_live_sync_whitelist()
     test_kill_switch_ui()
     test_ai_trail_for_midline()

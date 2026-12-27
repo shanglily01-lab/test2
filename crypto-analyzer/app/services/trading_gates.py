@@ -31,10 +31,9 @@ LIVE_SYNC_SOURCES: frozenset[str] = frozenset({
     "manual_watchlist",
     # gemini_explore / gemini_predict 已下线（系统配置不再提供开关）
     # 旧四路 gemini/deepseek_midline_* 不实盘 — REQUIREMENTS §7.2
-    # 现货镜像 spot_* 走独立开关 spot_live_enabled — REQUIREMENTS §7.4
 })
 
-# 同一交易对：OPEN 持仓 + PENDING 开仓限价合计上限（不区分方向）
+# 同一交易对的持仓上限，不区分方向
 MAX_OPEN_ORDERS_PER_SYMBOL = 3
 
 SYMBOL_STOP_LOSS_COOLDOWN_HOURS = 4
@@ -116,16 +115,6 @@ def is_live_close_enabled() -> bool:
     return _bool_setting("live_close_enabled", False)
 
 
-def is_spot_trading_enabled(cursor=None) -> bool:
-    """现货模拟镜像 kill switch（缺省关）。"""
-    return _bool_setting("spot_trading_enabled", False, cursor)
-
-
-def is_spot_live_enabled(cursor=None) -> bool:
-    """现货实盘同步开关（缺省关）。打开不得回填历史模拟现货仓。"""
-    return _bool_setting("spot_live_enabled", False, cursor)
-
-
 def _direction_side(side: str) -> str:
     s = (side or "").upper()
     if "LONG" in s:
@@ -145,7 +134,7 @@ def get_paper_direction_flags(cursor=None) -> Tuple[bool, bool]:
 
 
 def check_paper_direction_allowed(side: str, cursor=None) -> Tuple[bool, str]:
-    """禁止做多/做空时：不得新挂限价、不得开仓、不得成交已挂单。不平已有仓。"""
+    """禁用方向时禁止新开仓，保留已有仓位。"""
     s = _direction_side(side)
     allow_long, allow_short = get_paper_direction_flags(cursor)
     if s == "LONG" and not allow_long:
@@ -786,7 +775,7 @@ def get_paper_margin_usd(symbol: str, cursor=None) -> float:
 
 
 def count_paper_open_slots(conn, account_id: int = 2) -> int:
-    """模拟盘已占槽位：OPEN 持仓 + PENDING 限价开仓单。"""
+    """统计模拟盘当前持仓。"""
     try:
         cur = conn.cursor()
         cur.execute(
@@ -795,15 +784,8 @@ def count_paper_open_slots(conn, account_id: int = 2) -> int:
             (account_id,),
         )
         pos_cnt = int(_row_get(cur.fetchone(), "cnt", 0, 0) or 0)
-        cur.execute(
-            "SELECT COUNT(*) AS cnt FROM futures_orders "
-            "WHERE account_id=%s AND status='PENDING' AND order_type='LIMIT' "
-            "AND side IN ('OPEN_LONG','OPEN_SHORT')",
-            (account_id,),
-        )
-        pending_cnt = int(_row_get(cur.fetchone(), "cnt", 0, 0) or 0)
         cur.close()
-        return pos_cnt + pending_cnt
+        return pos_cnt
     except Exception as e:
         logger.warning(f"[trading_gates] 统计持仓槽位失败 account={account_id}: {e}")
         return 0
@@ -881,7 +863,7 @@ def check_source_side_performance_allowed(
 
 
 def has_open_futures_position(conn, source: str, symbol: str, account_id: Optional[int] = None) -> bool:
-    """按 clean key 检查是否已有 OPEN 仓或同 source 挂单（跨 XXX/USDT 与 XXXUSDT）。"""
+    """按 clean key 检查是否已有 同 source 的 OPEN 仓（跨 XXX/USDT 与 XXXUSDT）。"""
     clean = futures_symbol_clean(symbol)
     try:
         cur = conn.cursor()
@@ -895,21 +877,6 @@ def has_open_futures_position(conn, source: str, symbol: str, account_id: Option
             params.append(account_id)
         sql += " LIMIT 1"
         cur.execute(sql, params)
-        if cur.fetchone() is not None:
-            cur.close()
-            return True
-
-        pending_sql = (
-            f"SELECT 1 FROM futures_orders WHERE order_source=%s AND status='PENDING' "
-            f"AND order_type='LIMIT' AND side IN ('OPEN_LONG','OPEN_SHORT') "
-            f"AND {sql_rating_symbol_clean('symbol')} = %s"
-        )
-        pending_params: list = [source, clean]
-        if account_id is not None:
-            pending_sql += " AND account_id=%s"
-            pending_params.append(account_id)
-        pending_sql += " LIMIT 1"
-        cur.execute(pending_sql, pending_params)
         found = cur.fetchone() is not None
         cur.close()
         return found
@@ -999,7 +966,7 @@ def count_symbol_open_slots(
     symbol: str,
     account_id: Optional[int] = None,
 ) -> int:
-    """同一交易对已占用开仓槽：OPEN 持仓 + PENDING 开仓限价（不区分方向）。"""
+    """同一交易对已占用开仓槽：OPEN 持仓（不区分方向）。"""
     clean = futures_symbol_clean(symbol)
     cur = conn.cursor()
     try:
@@ -1015,21 +982,7 @@ def count_symbol_open_slots(
         cur.execute(pos_sql, pos_params)
         pos_row = cur.fetchone()
         pos_n = pos_row.get("n") if isinstance(pos_row, dict) else (pos_row[0] if pos_row else 0)
-
-        pending_sql = (
-            f"SELECT COUNT(*) AS n FROM futures_orders "
-            f"WHERE status='PENDING' AND order_type='LIMIT' "
-            f"AND side IN ('OPEN_LONG','OPEN_SHORT') "
-            f"AND {sql_rating_symbol_clean('symbol')} = %s"
-        )
-        pending_params: list = [clean]
-        if account_id is not None:
-            pending_sql += " AND account_id=%s"
-            pending_params.append(account_id)
-        cur.execute(pending_sql, pending_params)
-        pend_row = cur.fetchone()
-        pend_n = pend_row.get("n") if isinstance(pend_row, dict) else (pend_row[0] if pend_row else 0)
-        return int(pos_n or 0) + int(pend_n or 0)
+        return int(pos_n or 0)
     finally:
         cur.close()
 
@@ -1058,9 +1011,9 @@ def has_open_futures_position_same_side(
     side: str,
     account_id: Optional[int] = None,
 ) -> tuple[bool, str]:
-    """同一交易对开仓槽已满（持仓+未成交开仓限价，最多 3，不区分方向）。
+    """同一交易对开仓槽已满（持仓，最多 3，不区分方向）。
 
-    保留原函数名：开仓闸门与成交闸门都走这里。`side` 仅校验方向合法。
+    `side` 仅校验方向合法。
     """
     s = (side or "").strip().upper()
     if s not in ("LONG", "SHORT"):
