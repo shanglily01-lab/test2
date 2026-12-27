@@ -5,7 +5,6 @@ from __future__ import annotations
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -108,23 +107,19 @@ def test_failed_explore_symbols_from_db() -> None:
 
 
 def test_gate_simulated_open_with_conn() -> None:
-    """完整 paper_open_gate 路径：传 conn，顾问 mock 为放行."""
+    """验证开仓风控可以直接传入数据库连接。"""
     conn = pymysql.connect(
         **get_db_config(), charset="utf8mb4", cursorclass=pymysql.cursors.DictCursor
     )
     try:
-        with patch(
-            "app.services.position_advisor_impl.PositionAdvisorCore.review_open",
-            return_value=(True, "test_mock_approve"),
-        ):
-            allowed, reason = gate_simulated_open(
-                "ENA/USDT",
-                "LONG",
-                1.0,
-                "gemini_explore",
-                catalyst="test catalyst",
-                conn=conn,
-            )
+        allowed, reason = gate_simulated_open(
+            "ENA/USDT",
+            "LONG",
+            1.0,
+            "gemini_explore",
+            catalyst="test catalyst",
+            conn=conn,
+        )
         if not allowed and "白名单" not in reason and "黑名单" not in reason and "锁定" not in reason:
             _fail(f"gate_simulated_open(ENA, conn=conn) rejected: {reason}")
         _ok(f"gate_simulated_open ran with conn (allowed={allowed}, reason={reason})")

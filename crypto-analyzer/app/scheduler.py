@@ -114,10 +114,8 @@ class UnifiedDataScheduler:
             'correct_live_trades': {'count': 0, 'last_run': None, 'last_error': None},
             'deepseek_explore': {'count': 0, 'last_run': None, 'last_error': None},
             'deepseek_predict': {'count': 0, 'last_run': None, 'last_error': None},
-            'deepseek_position_advisor': {'count': 0, 'last_run': None, 'last_error': None},
             'paper_closed_live_sync': {'count': 0, 'last_run': None, 'last_error': None}
         }
-        self._deepseek_position_advisor_running = False
         self._paper_closed_live_sync_running = False
 
         logger.info(f"调度器初始化完成 - 监控币种: {len(self.symbols)} 个")
@@ -1341,38 +1339,6 @@ class UnifiedDataScheduler:
         schedule_paper_roll()
         logger.info("  ✓ 模拟滚仓已启动，每 20 秒检查一次行情")
 
-        # DeepSeek 持仓顾问 - 监管模拟仓；scheduler 每 15min tick
-        def _run_deepseek_position_advisor():
-            if self._deepseek_position_advisor_running:
-                logger.info("[DeepSeek持仓顾问] 上一轮仍在运行，跳过本轮")
-                return
-
-            def wrapper():
-                task_name = 'deepseek_position_advisor'
-                self._deepseek_position_advisor_running = True
-                try:
-                    from app.services.deepseek_position_advisor import get_deepseek_advisor
-                    stats = get_deepseek_advisor().tick()
-                    self.task_stats[task_name]['count'] += 1
-                    self.task_stats[task_name]['last_run'] = datetime.now()
-                    self.task_stats[task_name]['last_error'] = None
-                    logger.info(f"[DeepSeek持仓顾问] 调度完成: {stats}")
-                except Exception as e:
-                    logger.error(f"[DeepSeek持仓顾问] 调度异常: {e}", exc_info=True)
-                    self.task_stats[task_name]['last_error'] = str(e)
-                finally:
-                    self._deepseek_position_advisor_running = False
-
-            threading.Thread(
-                target=wrapper,
-                daemon=True,
-                name="DeepSeekPositionAdvisor",
-            ).start()
-
-        schedule.every(15).minutes.do(_run_deepseek_position_advisor)
-        _run_deepseek_position_advisor()
-        logger.info("  ✓ deepseek_position_advisor - 每 15 分钟 (后台线程；每仓 15min 复审)")
-
         # Big4 综合行情 LLM 分析 — 每 2h (DeepSeek only; Gemini Big4 disabled)
         def _run_deepseek_big4_analysis():
             def wrapper():
@@ -1387,7 +1353,6 @@ class UnifiedDataScheduler:
         schedule.every(10).minutes.do(_run_deepseek_big4_analysis)
         logger.info("  ✓ big4_analysis - DeepSeek 每 2h + 10min 轮询 (worker 内 2h 防重；Gemini 已停用)")
 
-        logger.info("  ○ gemini_explore/predict/sentiment/position_advisor - 已下线 (不调度)")
 
         logger.info("\n所有定时任务设置完成")
 

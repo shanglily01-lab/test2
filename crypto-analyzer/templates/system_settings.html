@@ -268,24 +268,6 @@
 <p class="cfg-l2-label">2.1 子策略</p>
 <div class="cfg-row">
 <div class="flex items-center gap-2 min-w-0">
-<span class="material-symbols-outlined text-[#ff9500] text-xl shrink-0">visibility</span>
-<div><div class="text-sm font-medium text-slate-200">持仓顾问</div><p class="text-[11px] text-slate-500">DeepSeek 监管模拟仓；满 15min 后每 15min hold/observe/sell</p></div>
-</div>
-<div id="positionAdvisorToggle" data-enabled="false" class="w-12 h-6 shrink-0 bg-primary-container/30 rounded-full relative cursor-pointer transition-colors duration-200">
-<div class="toggle-thumb absolute right-1 top-1 w-4 h-4 bg-primary rounded-full transition-all duration-200"></div>
-</div>
-</div>
-<div class="cfg-row">
-<div class="flex items-center gap-2 min-w-0">
-<span class="material-symbols-outlined text-[#7c4dff] text-xl shrink-0">fact_check</span>
-<div><div class="text-sm font-medium text-slate-200">开仓顾问</div><p class="text-[11px] text-slate-500">DeepSeek 模拟开仓前审核，reject 则不开仓</p></div>
-</div>
-<div id="openAdvisorToggle" data-enabled="false" class="w-12 h-6 shrink-0 bg-primary-container/30 rounded-full relative cursor-pointer transition-colors duration-200">
-<div class="toggle-thumb absolute right-1 top-1 w-4 h-4 bg-primary rounded-full transition-all duration-200"></div>
-</div>
-</div>
-<div class="cfg-row">
-<div class="flex items-center gap-2 min-w-0">
 <span class="material-symbols-outlined text-[#49f4c8] text-xl shrink-0">filter_alt</span>
 <div><div class="text-sm font-medium text-slate-200">Big4 趋势过滤</div><p class="text-[11px] text-slate-500">主策略等</p></div>
 </div>
@@ -547,8 +529,6 @@
                 setToggle('usdtToggle', svc.usdt_futures_enabled !== false);
 
                 // 策略开关
-                setToggle('positionAdvisorToggle', svc.position_advisor_enabled !== false);
-                setToggle('openAdvisorToggle', svc.open_advisor_enabled !== false);
                 setToggle('smartExitToggle', !!svc.smart_exit_enabled);
                 setToggle('liveWhitelistToggle', svc.live_whitelist_enabled !== false);
                 setToggle('big4Toggle',
@@ -637,23 +617,6 @@
                     allow_short: enabled
                 });
                 showToast('做空方向已' + (enabled ? '开启' : '关闭'), false);
-            } catch (err) {
-                showToast('保存失败: ' + err.message, true);
-                return false;
-            }
-        });
-
-        // 持仓顾问 / 开仓顾问 (DeepSeek)
-        bindToggle('openAdvisorToggle', async function (enabled) {
-            try {
-                await apiPut('/trading-services', { open_advisor_enabled: enabled });
-                showToast('开仓顾问已' + (enabled ? '启用' : '禁用'));
-            } catch (e) { showToast('保存失败: ' + e.message, true); }
-        });
-        bindToggle('positionAdvisorToggle', async function (enabled) {
-            try {
-                await apiPut('/trading-services', { position_advisor_enabled: enabled });
-                showToast('持仓顾问已' + (enabled ? '开启 (可能触发实盘平仓!)' : '关闭'), false);
             } catch (err) {
                 showToast('保存失败: ' + err.message, true);
                 return false;

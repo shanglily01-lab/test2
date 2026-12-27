@@ -245,23 +245,9 @@ def test_cross_service_safety_guards() -> None:
         _ok("close_position atomic/idempotent")
 
 
-def test_brain_skip_open_advisor() -> None:
+def test_brain_risk_controls() -> None:
     src = (ROOT / "app/services/paper_open_gate.py").read_text(encoding="utf-8")
-    if "brain_skip_advisor" not in src or "is_brain_source" not in src:
-        _fail("paper_open_gate 未跳过 BRAIN 开仓顾问")
-    elif "check_paper_direction_allowed" not in src:
-        _fail("paper_open_gate 未过 allow_long/allow_short 方向开关")
-    else:
-        _ok("paper_open_gate brain_skip_advisor")
-    from app.services.open_advisor_routing import should_use_deepseek_hold_advisor
-    assert should_use_deepseek_hold_advisor("brain_swing") is True
-    assert should_use_deepseek_hold_advisor("deepseek_explore") is True
-    assert should_use_deepseek_hold_advisor("midline_long") is True
-    hold_q = (ROOT / "app/services/hold_advisor_query.py").read_text(encoding="utf-8")
-    if "brain_source_sql_exclude" in hold_q:
-        _fail("hold_advisor_query 不应再排除 BRAIN")
-    else:
-        _ok("hold advisor includes brain")
+    assert "check_paper_direction_allowed" in src
     mon = (ROOT / "app/services/position_sl_tp_monitor.py").read_text(encoding="utf-8")
     if "check_structure_swing_exit" not in mon or "uses_structure_swing_hold" not in mon:
         _fail("position_sl_tp_monitor 未接入结构买卖点出场")
@@ -282,80 +268,6 @@ def test_brain_skip_open_advisor() -> None:
         _ok("monitor liquidates at 100% margin even without SL")
     if "check_brain_trail_lock" in (ROOT / "app/services/brain_trail_exit.py").read_text(encoding="utf-8"):
         _ok("brain_trail_exit 模块仍保留（结构出场后 BRAIN 不再调用）")
-    adv = (ROOT / "app/services/deepseek_position_advisor.py").read_text(encoding="utf-8")
-    if "advisor_suggest_only" not in adv:
-        _fail("DeepSeek 持仓顾问未对 BRAIN/中线改为仅建议")
-    elif "brain_ds_force_close" in adv:
-        _fail("BRAIN 持仓顾问不得再 force-close")
-    else:
-        _ok("hold advisor suggest-only for BRAIN/midline")
-    from app.services.position_advisor_impl import (
-        HOLD_ADVISOR_JSON_SYSTEM_ZH,
-        HOLD_ADVISOR_STRUCTURE_JSON_SYSTEM_ZH,
-        PositionAdvisorCore,
-    )
-    if "4 小时交易窗口" not in HOLD_ADVISOR_JSON_SYSTEM_ZH:
-        _fail("探索/预测持仓顾问仍须 4h 窗口")
-    elif "不限持仓时长" not in HOLD_ADVISOR_STRUCTURE_JSON_SYSTEM_ZH:
-        _fail("结构波段持仓顾问 system 未取消时长限制")
-    elif "禁止因持仓小时数" not in HOLD_ADVISOR_STRUCTURE_JSON_SYSTEM_ZH:
-        _fail("结构波段持仓顾问未禁止时长/回吐卖")
-    elif "0.5%级碎盈" not in HOLD_ADVISOR_STRUCTURE_JSON_SYSTEM_ZH:
-        _fail("结构波段持仓顾问未禁止碎盈卖")
-    else:
-        _ok("hold advisor structure rubric vs 4h explore rubric")
-    ds_adv = (ROOT / "app/services/deepseek_position_advisor.py").read_text(encoding="utf-8")
-    if "_temper_structure_swing_hold" not in ds_adv:
-        _fail("DeepSeek tick 未接入 _temper_structure_swing_hold")
-    elif "structure_hold" not in ds_adv:
-        _fail("DeepSeek tick 未按结构仓跳过浮盈/亏损 temper")
-    else:
-        _ok("hold advisor tick skips profit/loss temper for structure")
-    pos = {
-        "entry_price": 100, "leverage": 5, "position_side": "LONG",
-        "symbol": "BTC/USDT", "hold_hours": 8.0, "source": "brain_swing",
-    }
-    ctx = {
-        "klines_15m": [], "klines_5m": [], "klines_1h": [],
-        "structure_swing": True, "structure_status": "wait_stall",
-        "structure_ready": False, "structure_why": "still_at_high",
-        "structure_program_close": False, "big4_signal": "LONG",
-        "narrative_15m": "", "narrative_1h": "",
-    }
-    p = PositionAdvisorCore._build_prompt(pos, 101.0, ctx)
-    if "4 小时交易窗口" in p or "合适高点" not in p:
-        _fail("BRAIN 持仓 prompt 仍是 4h 或缺少结构卖点")
-    elif "顺向峰值≥0.40%" in p:
-        _fail("结构持仓 prompt 仍用 0.40% 碎盈门槛")
-    elif "顺向峰值≥1.80%" not in p:
-        _fail("结构持仓 prompt 未对齐 1.80% 锁利门槛")
-    else:
-        _ok("BRAIN hold prompt is structure swing")
-    pos_ds = dict(pos)
-    pos_ds["source"] = "deepseek_explore"
-    ctx_ds = dict(ctx)
-    ctx_ds["structure_swing"] = False
-    p_ds = PositionAdvisorCore._build_prompt(pos_ds, 101.0, ctx_ds)
-    if "4 小时交易窗口" not in p_ds:
-        _fail("DeepSeek 探索持仓 prompt 丢掉了 4h 窗口")
-    else:
-        _ok("explore hold prompt still 4h")
-    hold_a, _ = PositionAdvisorCore._temper_structure_swing_hold(
-        "sell", "浮盈回吐该卖",
-        {"structure_swing": True, "structure_program_close": False, "structure_status": "wait_stall"},
-    )
-    if hold_a != "hold":
-        _fail("结构点未到时 sell 应打回 hold")
-    else:
-        _ok("structure temper blocks early sell")
-    obs_a, _ = PositionAdvisorCore._temper_structure_swing_hold(
-        "hold", "仍顺向",
-        {"structure_swing": True, "structure_program_close": True, "structure_status": "exhaustion_ready"},
-    )
-    if obs_a != "observe":
-        _fail("结构点已到 hold 应升为 observe")
-    else:
-        _ok("structure temper observes when program close ready")
     regime_src = (ROOT / "app/services/brain_market_regime.py").read_text(encoding="utf-8")
     if "direction_open" not in regime_src:
         _fail("市场多空不再否决开仓")
@@ -2254,7 +2166,7 @@ def main() -> int:
     test_brain_market_regime()
     test_ds_auto_open_available()
     test_cross_service_safety_guards()
-    test_brain_skip_open_advisor()
+    test_brain_risk_controls()
     test_brain_risk_params()
     test_scheduler_brain()
     test_shared_modules_syntax()

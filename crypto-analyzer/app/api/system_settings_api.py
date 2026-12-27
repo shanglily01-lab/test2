@@ -44,28 +44,6 @@ def _refresh_settings_cache() -> None:
         pass
 
 
-def _set_open_advisor_pair(cursor, enabled: bool) -> None:
-    """统一开仓顾问：仅 DeepSeek；Gemini 开仓顾问已下线。"""
-    desc_deepseek = 'DeepSeek 模拟开仓顾问: 1=开仓前审核, 不通过则不开仓'
-    _upsert_bool_setting(cursor, 'deepseek_open_advisor_enabled', enabled, desc_deepseek)
-    _upsert_bool_setting(
-        cursor, 'gemini_open_advisor_enabled', False,
-        '已下线: Gemini 开仓顾问 (强制关闭)',
-    )
-
-
-def _set_position_advisor_pair(cursor, enabled: bool) -> None:
-    """统一持仓顾问：仅 DeepSeek；Gemini 持仓顾问已下线。"""
-    desc_deepseek = (
-        'DeepSeek 模拟持仓顾问: 模拟仓 ≥15min 每15min hold/observe/sell'
-    )
-    _upsert_bool_setting(cursor, 'deepseek_position_advisor_enabled', enabled, desc_deepseek)
-    _upsert_bool_setting(
-        cursor, 'gemini_position_advisor_enabled', False,
-        '已下线: Gemini 持仓顾问 (强制关闭)',
-    )
-
-
 def _force_retire_gemini_trading_switches(cursor) -> None:
     """系统配置不再暴露 Gemini 探索/预测/情绪；DB 强制关闭防烧 token。"""
     for key, desc in (
@@ -74,8 +52,6 @@ def _force_retire_gemini_trading_switches(cursor) -> None:
         ('gemini_sentiment_enabled', '已下线: Gemini 情绪分析 (强制关闭)'),
         ('gemini_big4_analysis_enabled', '已下线: Gemini Big4 (强制关闭)'),
         ('gemini_swan_enabled', '已下线: Gemini 红黑天鹅 (强制关闭)'),
-        ('gemini_open_advisor_enabled', '已下线: Gemini 开仓顾问 (强制关闭)'),
-        ('gemini_position_advisor_enabled', '已下线: Gemini 持仓顾问 (强制关闭)'),
     ):
         _upsert_bool_setting(cursor, key, False, desc)
 
@@ -105,10 +81,6 @@ class TradingServicesUpdate(BaseModel):
     usdt_futures_enabled: Optional[bool] = None
     live_trading_enabled: Optional[bool] = None
     live_close_enabled: Optional[bool] = None       # 2026-05-22 实盘平仓独立开关
-    gemini_position_advisor_enabled: Optional[bool] = None  # 兼容；映射为 DeepSeek 持仓顾问
-    gemini_open_advisor_enabled: Optional[bool] = None      # 兼容；映射为 DeepSeek 开仓顾问
-    open_advisor_enabled: Optional[bool] = None             # 统一开仓顾问 (DeepSeek)
-    position_advisor_enabled: Optional[bool] = None         # 统一持仓顾问 (DeepSeek)
     smart_exit_enabled: Optional[bool] = None              # 智能平仓 (趋势反转/移动止盈/最优价等)
     blacklist_level3_enabled: Optional[bool] = None      # 黑名单3级禁止开仓
     live_top50_required: Optional[bool] = None           # TOP50 内可开实仓
@@ -119,6 +91,8 @@ class TradingServicesUpdate(BaseModel):
 
 def _retired_setting(key: str) -> bool:
     key = key.strip().lower()
+    if key.endswith("_advisor_enabled") or key.startswith("ai_shadow"):
+        return True
     return key.startswith(("paper_limit_", "midline_limit_")) or key in {
         "spot_trading_enabled", "spot_live_enabled", "spot_close_enabled",
     }
@@ -448,10 +422,6 @@ async def get_trading_services():
             FROM system_settings
             WHERE setting_key IN ('u_futures_trading_enabled',
                                   'live_trading_enabled', 'live_close_enabled',
-                                  'gemini_position_advisor_enabled',
-                                  'gemini_open_advisor_enabled',
-                                  'deepseek_position_advisor_enabled',
-                                  'deepseek_open_advisor_enabled',
                                   'smart_exit_enabled',
                                   'blacklist_level3_enabled',
                                   'live_top50_required',
@@ -472,8 +442,6 @@ async def get_trading_services():
             'u_futures_trading_enabled': 'usdt_futures_enabled',
             'live_trading_enabled': 'live_trading_enabled',
             'live_close_enabled': 'live_close_enabled',
-            'deepseek_position_advisor_enabled': 'deepseek_position_advisor_enabled',
-            'deepseek_open_advisor_enabled': 'deepseek_open_advisor_enabled',
             'smart_exit_enabled': 'smart_exit_enabled',
             'blacklist_level3_enabled': 'blacklist_level3_enabled',
             'live_top50_required': 'live_top50_required',
@@ -488,10 +456,6 @@ async def get_trading_services():
             'gemini_predict_enabled': False,
             'deepseek_explore_enabled': False,
             'deepseek_predict_enabled': False,
-            'gemini_position_advisor_enabled': False,
-            'gemini_open_advisor_enabled': False,
-            'deepseek_position_advisor_enabled': True,
-            'deepseek_open_advisor_enabled': True,
             'smart_exit_enabled': False,
             'blacklist_level3_enabled': False,
             'live_top50_required': True,
@@ -515,10 +479,6 @@ async def get_trading_services():
         # Gemini 交易开关已下线：对外恒为 false
         result['gemini_explore_enabled'] = False
         result['gemini_predict_enabled'] = False
-        result['gemini_open_advisor_enabled'] = False
-        result['gemini_position_advisor_enabled'] = False
-        result['open_advisor_enabled'] = result['deepseek_open_advisor_enabled']
-        result['position_advisor_enabled'] = result['deepseek_position_advisor_enabled']
 
         return {
             'success': True,
@@ -550,7 +510,7 @@ async def update_trading_services(data: TradingServicesUpdate):
 
         # 每次保存均强制关闭已下线的 Gemini 交易/情绪开关
         _force_retire_gemini_trading_switches(cursor)
-        updates.append("Gemini探索/预测/情绪/顾问: 已强制关闭(下线)")
+        updates.append("Gemini探索/预测/情绪: 已强制关闭(下线)")
 
         if data.usdt_futures_enabled is not None:
             value = '1' if data.usdt_futures_enabled else '0'
@@ -597,28 +557,6 @@ async def update_trading_services(data: TradingServicesUpdate):
             """, (value,))
             status = '启动' if data.live_close_enabled else '暂停'
             updates.append(f"实盘平仓服务: {status}")
-
-        if data.position_advisor_enabled is not None:
-            _set_position_advisor_pair(cursor, data.position_advisor_enabled)
-            updates.append(
-                f"持仓顾问: {'启用' if data.position_advisor_enabled else '禁用'}"
-            )
-        elif data.gemini_position_advisor_enabled is not None:
-            _set_position_advisor_pair(cursor, data.gemini_position_advisor_enabled)
-            updates.append(
-                f"持仓顾问: {'启用' if data.gemini_position_advisor_enabled else '禁用'}"
-            )
-
-        if data.open_advisor_enabled is not None:
-            _set_open_advisor_pair(cursor, data.open_advisor_enabled)
-            updates.append(
-                f"开仓顾问: {'启用' if data.open_advisor_enabled else '禁用'}"
-            )
-        elif data.gemini_open_advisor_enabled is not None:
-            _set_open_advisor_pair(cursor, data.gemini_open_advisor_enabled)
-            updates.append(
-                f"开仓顾问: {'启用' if data.gemini_open_advisor_enabled else '禁用'}"
-            )
 
         if data.smart_exit_enabled is not None:
             value = '1' if data.smart_exit_enabled else '0'

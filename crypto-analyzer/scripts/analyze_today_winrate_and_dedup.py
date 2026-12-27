@@ -171,24 +171,6 @@ def main() -> None:
             except Exception as exc:
                 print(f"\n## {table} today action counts\nERROR: {exc}")
 
-        for table in ("deepseek_advisor_reviews", "gemini_advisor_reviews"):
-            try:
-                q(
-                    cur,
-                    f"{table} today open decisions",
-                    f"""
-                    SELECT decision, review_type, source, COUNT(*) AS cnt
-                    FROM {table}
-                    WHERE created_at >= CURDATE()
-                      AND created_at < CURDATE() + INTERVAL 1 DAY
-                      AND review_type='open'
-                    GROUP BY decision, review_type, source
-                    ORDER BY cnt DESC
-                    LIMIT 50
-                    """,
-                )
-            except Exception as exc:
-                print(f"\n## {table} today open decisions\nERROR: {exc}")
 
     conn.close()
 

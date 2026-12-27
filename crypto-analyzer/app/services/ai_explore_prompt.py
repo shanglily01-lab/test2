@@ -57,9 +57,6 @@ def _sl_tp_prompt_kwargs() -> Dict[str, str]:
         "tp_pct": _format_pct_label(tp),
         "hold_hours": str(hold),
     }
-# 模拟仓持仓顾问: 满 15min 后每 15min 轮询 (见 position_advisor_impl.HOLD_MIN_MINUTES)
-AI_ADVISOR_MIN_HOLD_HOURS = 0.25  # 15min, 与 position_advisor_impl.HOLD_MIN_MINUTES 一致
-AI_ADVISOR_CHECK_INTERVAL_S = 900
 # 主探索/预测开仓置信度 (质量优先；0.75+ 才允许可交易结构，去掉 0.70~0.74 地板灌水)
 EXPLORE_CONFIDENCE_THRESHOLD = 0.75
 PREDICT_CONFIDENCE_THRESHOLD = 0.75
@@ -305,7 +302,7 @@ def normalize_explore_llm_payload(parsed: Any) -> Optional[dict]:
 
 
 def _normalize_ohlc_bars(raw: Optional[List[Any]]) -> List[dict]:
-    """统一为 {o,c,v}；兼容 hub / kline_data / 顾问 ctx 字段名."""
+    """统一为 {o,c,v}；兼容 hub / kline_data 字段名."""
     out: List[dict] = []
     for k in raw or []:
         if not isinstance(k, dict):
@@ -328,7 +325,7 @@ def _normalize_ohlc_bars(raw: Optional[List[Any]]) -> List[dict]:
 
 
 def _score_ohlc_for_side(bars: List[dict], side: str) -> dict:
-    """客观统计阴阳根对方向的支持/反向（与开仓顾问同口径）."""
+    """客观统计阴阳根对方向的支持/反向."""
     empty = {
         "for": 0, "against": 0, "last3": "", "trail_against": 0,
         "summary": "数据不足",
@@ -1101,7 +1098,7 @@ CATALYST_EVIDENCE_BLOCK = """
 `15m:趋势偏多,5连阳回踩缩量, RSI=58`
 """
 
-EXPLORE_PROMPT_TEMPLATE = """你是超级交易大师. **未来 4 小时交易窗口**（本笔计划 {hold_hours}h）, SL={sl_pct}, TP={tp_pct}, 杠杆 5x; 满 15min 后持仓顾问每 15min 可建议平仓.
+EXPLORE_PROMPT_TEMPLATE = """你是超级交易大师. **未来 4 小时交易窗口**（本笔计划 {hold_hours}h）, SL={sl_pct}, TP={tp_pct}, 杠杆 5x.
 
 你的任务是: **15m 量价 + 价格变化趋势决定开仓方向**（16根=4h）；RSI(1h)/1h/24h 仅辅证.
 

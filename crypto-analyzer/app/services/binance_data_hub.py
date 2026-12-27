@@ -335,7 +335,7 @@ class BinanceDataHub:
         limit: int = 1,
         allow_rest_fallback: bool = True,
     ) -> List[Dict[str, Any]]:
-        """同步 K 线 — 与 async get_klines 同优先级，供顾问/scheduler 使用。"""
+        """同步 K 线 — 与 async get_klines 同优先级，供调度器使用。"""
         is_coin = symbol.endswith("/USD") and not symbol.endswith("/USDT")
         if is_coin:
             return []

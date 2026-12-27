@@ -932,23 +932,6 @@ except Exception as e:
     import traceback
     traceback.print_exc()
 
-# 注册 AI Shadow 对比 API 路由
-try:
-    from app.api.ai_shadow_api import router as ai_shadow_router
-    app.include_router(ai_shadow_router)
-    logger.info("[AI Shadow] API路由已注册")
-except Exception as e:
-    logger.warning(f"[AI Shadow] API路由注册失败: {e}")
-    import traceback
-    traceback.print_exc()
-
-try:
-    from app.api.advisor_api import router as advisor_router
-    app.include_router(advisor_router)
-    logger.info("[顾问审核] API路由已注册 (/api/advisor)")
-except Exception as e:
-    logger.warning(f"[顾问审核] API路由注册失败: {e}")
-
 # 注册企业金库监控API路由
 ENABLE_CORPORATE_TREASURY = True  # 启用企业金库API
 
@@ -1400,25 +1383,6 @@ async def futures_review_page(request: Request):
 async def retired_strategy_page():
     from fastapi.responses import RedirectResponse
     return RedirectResponse(url="/paper_roll")
-
-
-@app.get("/ai_shadow_compare")
-async def ai_shadow_compare_page(request: Request):
-    """AI Shadow 对比 — Teacher vs 规则引擎 (不开仓)."""
-    return await _serve_desktop_template(request, "ai_shadow_compare.html", "AI Shadow compare page not found")
-
-
-@app.get("/advisor_reviews")
-async def advisor_reviews_page(request: Request):
-    """顾问审核记录 — 开仓 / 持仓（当前以 DeepSeek / GPT 为主）。"""
-    return await _serve_desktop_template(request, "advisor_reviews.html", "Advisor reviews page not found")
-
-
-@app.get("/gemini_advisor_reviews")
-async def gemini_advisor_reviews_page():
-    """兼容旧入口：Gemini 顾问审核页已更名。"""
-    from fastapi.responses import RedirectResponse
-    return RedirectResponse(url="/advisor_reviews")
 
 
 @app.get("/strategy_analyzer")

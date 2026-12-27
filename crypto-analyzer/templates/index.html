@@ -462,15 +462,15 @@
 
 <div class="w-12 h-12 rounded-xl bg-surface-container-highest flex items-center justify-center mb-8 group-hover:bg-primary/10 transition-colors">
 
-<span class="material-symbols-outlined text-primary">fact_check</span>
+<span class="material-symbols-outlined text-primary">timer</span>
 
 </div>
 
-<h3 class="text-xl font-bold font-headline mb-4 text-on-surface">持仓顾问</h3>
+<h3 class="text-xl font-bold font-headline mb-4 text-on-surface">持仓管理</h3>
 
 <p class="text-on-surface-variant leading-relaxed">
 
-                        在顾问审核页查看持仓建议和历史审核记录。模拟滚仓按照自己的价格与时间规则离场。
+模拟滚仓按止盈止损规则离场。持仓满 2 小时仍未浮盈就退出，最长持仓 24 小时。
 
                     </p>
 
@@ -551,7 +551,7 @@
 <ul class="space-y-3 text-sm text-on-surface-variant">
 <li class="flex items-start gap-2"><span class="text-secondary mt-0.5">&#8250;</span><span><a href="/dashboard" class="text-on-surface hover:text-primary"><b>Dashboard</b></a> · 行情概览与系统状态</span></li>
 <li class="flex items-start gap-2"><span class="text-secondary mt-0.5">&#8250;</span><span><a href="/paper_roll" class="hover:text-primary">模拟滚仓</a> · <a href="/coin_futures_trading" class="hover:text-primary">交易记录</a> · <a href="/live_trading" class="hover:text-primary">Live Trading</a></span></li>
-<li class="flex items-start gap-2"><span class="text-secondary mt-0.5">&#8250;</span><span><a href="/top50" class="hover:text-primary">盈亏分析</a> · <a href="/futures_review" class="hover:text-primary">复盘</a> · <a href="/advisor_reviews" class="hover:text-primary">顾问审核</a></span></li>
+<li class="flex items-start gap-2"><span class="text-secondary mt-0.5">&#8250;</span><span><a href="/top50" class="hover:text-primary">盈亏分析</a> · <a href="/futures_review" class="hover:text-primary">复盘</a></span></li>
 <li class="flex items-start gap-2"><span class="text-secondary mt-0.5">&#8250;</span><span><a href="/system-settings" class="hover:text-primary">系统设置</a> · 总开关 / 实盘闸 / 策略 kill switch</span></li>
 </ul>
 </div>
@@ -612,7 +612,6 @@
 <ul class="space-y-4">
 <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-primary flex-shrink-0"></span><div><p class="text-sm font-bold text-on-surface">后端框架</p><p class="text-xs text-on-surface-variant">Python · FastAPI · schedule · loguru</p></div></li>
 <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-primary flex-shrink-0"></span><div><p class="text-sm font-bold text-on-surface">数据存储</p><p class="text-xs text-on-surface-variant">MariaDB（binance-data + data_cache 缓存库）</p></div></li>
-<li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-secondary flex-shrink-0"></span><div><p class="text-sm font-bold text-on-surface">AI 模型</p><p class="text-xs text-on-surface-variant">规则扫描为主 · DeepSeek 只做持仓顾问</p></div></li>
 <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-secondary flex-shrink-0"></span><div><p class="text-sm font-bold text-on-surface">行情数据</p><p class="text-xs text-on-surface-variant">Binance WS + REST · 多周期 K 线缓存</p></div></li>
 <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-primary flex-shrink-0"></span><div><p class="text-sm font-bold text-on-surface">通知推送</p><p class="text-xs text-on-surface-variant">Telegram Bot · 开平仓 / 熔断 / 公告监控</p></div></li>
 <li class="flex items-center gap-3"><span class="w-2 h-2 rounded-full bg-on-surface-variant flex-shrink-0"></span><div><p class="text-sm font-bold text-on-surface">前端界面</p><p class="text-xs text-on-surface-variant">Tailwind · Jinja2 统一侧栏 · 手机端独立页</p></div></li>

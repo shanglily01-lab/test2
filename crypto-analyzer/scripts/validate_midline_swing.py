@@ -522,47 +522,6 @@ def test_entry_signal_labels() -> None:
     _ok(f"labels c1={c1} hist={hist} brain={brain}")
 
 
-def test_hold_advisor_includes_midline() -> None:
-    print("[3d] hold advisor includes midline")
-    from app.services.hold_advisor_query import DEEPSEEK_HOLD_SOURCE_SQL, GEMINI_HOLD_SOURCE_SQL
-    from app.services.open_advisor_routing import should_use_deepseek_hold_advisor
-
-    assert should_use_deepseek_hold_advisor("midline_long") is True
-    assert "midline_long" not in (DEEPSEEK_HOLD_SOURCE_SQL or "")
-    assert "NOT IN" not in (DEEPSEEK_HOLD_SOURCE_SQL or "")
-    assert "1=0" in GEMINI_HOLD_SOURCE_SQL
-    from app.services.position_advisor_impl import PositionAdvisorCore
-    hold_rsi, _ = PositionAdvisorCore._temper_bull_overbought_sell(
-        "sell", "RSI72高位背离", "LONG", {"against": 2, "for": 3}, "LONG", -5.0,
-    )
-    assert hold_rsi == "hold"
-    keep_break, _ = PositionAdvisorCore._temper_bull_overbought_sell(
-        "sell", "15m跌破前低", "LONG", {"against": 2, "for": 1}, "LONG", -8.0,
-    )
-    assert keep_break == "sell"
-    pos = {
-        "entry_price": 100, "leverage": 5, "position_side": "LONG",
-        "symbol": "ETH/USDT", "hold_hours": 9.0, "source": "midline_long",
-    }
-    ctx = {
-        "klines_15m": [], "klines_5m": [], "klines_1h": [],
-        "structure_swing": True, "structure_status": "wait_stall",
-        "structure_ready": False, "structure_why": "wait",
-        "structure_program_close": False, "big4_signal": "FLAT",
-        "narrative_15m": "", "narrative_1h": "",
-    }
-    prompt = PositionAdvisorCore._build_prompt(pos, 101.0, ctx)
-    assert "4 小时交易窗口" not in prompt
-    assert "不限持仓时长" in prompt
-    assert "优先保护已实现浮盈" not in prompt
-    blocked, _ = PositionAdvisorCore._temper_structure_swing_hold(
-        "sell", "峰ROI回吐",
-        {"structure_swing": True, "structure_program_close": False, "structure_status": "wait_stall"},
-    )
-    assert blocked == "hold"
-    _ok("DeepSeek hold advisor uses structure swing rubric for midline")
-
-
 def test_db_and_scan() -> None:
     print("[4] DB + config.yaml scan (read-only)")
     import pymysql
@@ -593,7 +552,6 @@ def main() -> None:
     test_kill_switch_ui()
     test_ai_trail_for_midline()
     test_entry_signal_labels()
-    test_hold_advisor_includes_midline()
     if args.db:
         test_db_and_scan()
     print("\nALL PASSED")

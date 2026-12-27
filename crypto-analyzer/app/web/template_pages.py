@@ -12,7 +12,6 @@ templates = Jinja2Templates(directory=str(project_root / "templates"))
 
 # Desktop pages that use partials/desktop_sidebar.html (exclude index + mobile_*.html)
 DESKTOP_SIDEBAR_TEMPLATES = frozenset({
-    "ai_shadow_compare.html",
     "api-keys.html",
     "binance_news.html",
     "blockchain_gas.html",
@@ -22,7 +21,6 @@ DESKTOP_SIDEBAR_TEMPLATES = frozenset({
     "data_management.html",
     "etf_data.html",
     "futures_review.html",
-    "advisor_reviews.html",
     "live_trading.html",
     "paper_roll.html",
     "system_settings.html",
